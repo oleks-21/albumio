@@ -51,3 +51,11 @@ test('disconnect unpairs the screen without a late clear re-pairing it', async (
   expect(localStorage.getItem('albumio.castScreen')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
 });
+
+test('the transition menu switches the stage animation', () => {
+  render(<Slideshow images={images} onClose={() => {}} />);
+  expect(document.querySelector('.slideshow__stage--fade')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Transition type' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Zoom' }));
+  expect(document.querySelector('.slideshow__stage--zoom')).toBeInTheDocument();
+});

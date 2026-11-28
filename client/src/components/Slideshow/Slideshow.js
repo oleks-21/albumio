@@ -5,6 +5,8 @@ import Button from '@mui/material/Button';
 import Slider from '@mui/material/Slider';
 import Typography from '@mui/material/Typography';
 import Tooltip from '@mui/material/Tooltip';
+import Menu from '@mui/material/Menu';
+import MenuItem from '@mui/material/MenuItem';
 import { ThemeProvider } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded';
@@ -13,6 +15,7 @@ import SkipPreviousRoundedIcon from '@mui/icons-material/SkipPreviousRounded';
 import SkipNextRoundedIcon from '@mui/icons-material/SkipNextRounded';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
+import AnimationIcon from '@mui/icons-material/Animation';
 import CastIcon from '@mui/icons-material/Cast';
 import CastConnectedIcon from '@mui/icons-material/CastConnected';
 import { thumbUrl } from '../Album/PhotoCard';
@@ -22,6 +25,7 @@ import useImageStatus from '../common/useImageStatus';
 import './Slideshow.css';
 
 const HIDE_AFTER_MS = 3000;
+const TRANSITIONS = { fade: 'Fade', slide: 'Slide', zoom: 'Zoom', none: 'None' };
 const NOT_WATCHING = 'The screen isn’t responding. On the screen, open “Connect a screen” and scan its code again.';
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
@@ -64,6 +68,8 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
   const [interval, setIntervalMs] = useState(5000);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
+  const [transition, setTransition] = useState('fade');
+  const [transitionMenu, setTransitionMenu] = useState(null);
   const rootRef = useRef(null);
   const dockRef = useRef(null);
   const hideTimer = useRef(null);
@@ -232,7 +238,7 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
             )}
           </div>
 
-          <div className="slideshow__stage" key={index} aria-live={playing ? 'off' : 'polite'}>
+          <div className={`slideshow__stage slideshow__stage--${transition}`} key={index} aria-live={playing ? 'off' : 'polite'}>
             <Slide photo={photo} onSkip={count > 1 ? () => go(1) : null} signed={signed} onImageRetry={onImageRetry} />
           </div>
 
@@ -300,6 +306,32 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
                   sx={{ width: 120 }}
                 />
               </div>
+              <Tooltip title={`Transition: ${TRANSITIONS[transition]}`}>
+                <IconButton
+                  aria-label="Transition type"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(transitionMenu)}
+                  onClick={(e) => setTransitionMenu(e.currentTarget)}
+                >
+                  <AnimationIcon />
+                </IconButton>
+              </Tooltip>
+              <Menu
+                anchorEl={transitionMenu}
+                open={Boolean(transitionMenu)}
+                onClose={() => setTransitionMenu(null)}
+                container={rootRef.current}
+              >
+                {Object.entries(TRANSITIONS).map(([value, label]) => (
+                  <MenuItem
+                    key={value}
+                    selected={value === transition}
+                    onClick={() => { setTransition(value); setTransitionMenu(null); }}
+                  >
+                    {label}
+                  </MenuItem>
+                ))}
+              </Menu>
               {canFullscreen && (
                 <Tooltip title={fullscreen ? 'Exit full screen' : 'Full screen'}>
                   <IconButton aria-label={fullscreen ? 'Exit full screen' : 'Enter full screen'} onClick={toggleFullscreen}>
