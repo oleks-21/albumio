@@ -6,16 +6,32 @@ import TextField from "@mui/material/TextField";
 import Tabs from "@mui/material/Tabs";
 import Tab from "@mui/material/Tab";
 import CreateIcon from "@mui/icons-material/Create";      // ✏️ Draw
+import HealingIcon from "@mui/icons-material/Healing";    // 🩹 Touch up
 import CropIcon from "@mui/icons-material/Crop";          // ✂️ Crop
 import ColorLensIcon from "@mui/icons-material/ColorLens"; // 🎨 Adjust
-import { useState, useRef, useEffect, useCallback } from "react";
-import { Button, Slider, ToggleButton, ToggleButtonGroup, Snackbar, Alert, CircularProgress } from "@mui/material";
+import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import {
+  Button, Chip, FormControlLabel, IconButton, Slider, Switch, ToggleButton, ToggleButtonGroup,
+  Tooltip, Snackbar, Alert, CircularProgress,
+} from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import BrokenImageOutlinedIcon from "@mui/icons-material/BrokenImageOutlined";
 import AutoFixOffIcon from "@mui/icons-material/AutoFixOff"; // 🩹 Eraser
+import UndoIcon from "@mui/icons-material/Undo";
+import RedoIcon from "@mui/icons-material/Redo";
+import CompareIcon from "@mui/icons-material/Compare";
+import RotateLeftIcon from "@mui/icons-material/RotateLeft";
+import RotateRightIcon from "@mui/icons-material/RotateRight";
+import FlipIcon from "@mui/icons-material/Flip";
+import { visuallyHidden } from "@mui/utils";
 import { useSelector } from "react-redux";
 import { useNavigate, Link as RouterLink } from 'react-router-dom';
 import { tokens } from '../../theme';
+import ConfirmDialog from '../common/ConfirmDialog';
+import {
+  DEFAULT_COLOR, colorMatrix, isIdentity, toSvgMatrix, applyMatrix, rectFromDrag, moveRect, fitRatio,
+  usableCrop, dirtyRect, boxBlur, scaleRGB, blendMasked, spotFill, exportFile,
+} from './imageOps';
 import './EditImage.css';
 
 /**
@@ -29,39 +45,104 @@ const STROKE_TYPES = {
   dotted: { label: 'Dotted', lineCap: 'round',  lineJoin: 'round', dash: (w) => [0, w * 1.8] },
 };
 
+const TOUCH_MODES = {
+  spot:    { label: 'Spot fix', hint: 'Set the brush a little bigger than the spot, then tap a blemish or speck of dust to blend it into its surroundings. Works best on small spots.' },
+  smooth:  { label: 'Smooth',   hint: 'Paint over skin, noise or busy texture to soften it.' },
+  lighten: { label: 'Lighten',  hint: 'Paint over shadows to brighten them.' },
+  darken:  { label: 'Darken',   hint: 'Paint over bright areas to tone them down.' },
+};
+
+const LOOKS = {
+  Original: DEFAULT_COLOR,
+  Vivid: { ...DEFAULT_COLOR, saturation: 150, contrast: 15 },
+  Warm: { ...DEFAULT_COLOR, warmth: 40, saturation: 110 },
+  Cool: { ...DEFAULT_COLOR, warmth: -40 },
+  Mono: { ...DEFAULT_COLOR, saturation: 0, contrast: 10 },
+  Fade: { ...DEFAULT_COLOR, contrast: -25, brightness: 10, saturation: 80 },
+};
+
+const COLOR_SLIDERS = [
+  { key: 'brightness', label: 'Brightness', min: -100, max: 100 },
+  { key: 'contrast', label: 'Contrast', min: -100, max: 100 },
+  { key: 'saturation', label: 'Saturation', min: 0, max: 300, unit: '%' },
+  { key: 'hue', label: 'Hue', min: -180, max: 180, unit: '°' },
+  { key: 'warmth', label: 'Temperature', min: -100, max: 100 },
+];
+
+const RATIOS = [
+  { key: 'free', label: 'Free' },
+  { key: 'original', label: 'Original' },
+  { key: '1:1', label: '1:1', value: 1 },
+  { key: '4:3', label: '4:3', value: 4 / 3 },
+  { key: '3:2', label: '3:2', value: 3 / 2 },
+  { key: '16:9', label: '16:9', value: 16 / 9 },
+];
+
+// Guide line positions in % of the photo; overlays only, never saved.
+const GUIDES = { off: [], thirds: [100 / 3, 200 / 3], grid: [25, 50, 75], center: [50] };
+
+const INVERSE = { rotateLeft: 'rotateRight', rotateRight: 'rotateLeft', flipH: 'flipH', flipV: 'flipV' };
+const HISTORY_BYTES = 150 * 1024 * 1024;
+const CORS_MESSAGE = 'This photo is hosted without cross-origin permission, so it can’t be touched up or saved.';
+
+function Guides({ lines }) {
+  if (!lines.length) return null;
+  return (
+    <div className="editor__guides" aria-hidden="true">
+      {lines.map((p) => <span key={`v${p}`} className="editor__guide editor__guide--v" style={{ left: `${p}%` }} />)}
+      {lines.map((p) => <span key={`h${p}`} className="editor__guide editor__guide--h" style={{ top: `${p}%` }} />)}
+    </div>
+  );
+}
+
 export default function EditImage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { imageUrl, imageName, collection: imageCollection } = location.state || {};
-  const [tabValue, setTabValue] = useState(0);
+  const [tab, setTab] = useState('draw');
 
+  // Layers: base (photo pixels + touch-ups) → drawing → stroke preview.
+  const baseRef = useRef(null);
   const canvasRef = useRef(null);
-  const ctxRef = useRef(null);
   const isDrawing = useRef(false);
 
   // Dedicated overlay layer for the in-progress brush stroke. Drawing the whole
   // stroke here (redrawn each move) then compositing once on mouse-up gives
-  // clean transparency and continuous dashed/dotted patterns.
+  // clean transparency and continuous dashed/dotted patterns. Touch-up strokes
+  // reuse it as their mask.
   const strokeCanvasRef = useRef(null);
-  const strokeCtxRef = useRef(null);
   const strokePointsRef = useRef([]);
+  const eraseBackupRef = useRef(null);
+  const reticleRef = useRef(null);
+  const scaleRef = useRef({ x: 1, y: 1 }); // source px per on-screen px
 
   // Brush + Eraser state
   const [brushColor, setBrushColor] = useState("#ff0000");
   const [isEraser, setIsEraser] = useState(false);
-  const [thickness, setThickness] = useState(5);
+  const [thickness, setThickness] = useState(8); // on-screen px
   const [brushOpacity, setBrushOpacity] = useState(100); // %
   const [strokeType, setStrokeType] = useState("round");
+
+  // Touch-up state
+  const [touchMode, setTouchMode] = useState('spot');
+  const [touchStrength, setTouchStrength] = useState(60); // %
 
   // Crop state
   const [cropRect, setCropRect] = useState(null);
   const [isSelecting, setIsSelecting] = useState(false);
-  const startPoint = useRef(null);
+  const cropDragRef = useRef(null);
+  const [ratioKey, setRatioKey] = useState('free');
+  const [portrait, setPortrait] = useState(false);
 
-  // Adjust Color state
-  const [hue, setHue] = useState(0);
-  const [saturation, setSaturation] = useState(100); // % (default 100%)
-  const [temperature, setTemperature] = useState(0); // warm/cool shift
+  const [color, setColor] = useState(DEFAULT_COLOR);
+  const [guides, setGuides] = useState('off');
+  const [comparing, setComparing] = useState(false);
+
+  // Undo/redo of pixel edits; entries are { layer, rect, data } or { op }.
+  const undoRef = useRef([]);
+  const redoRef = useRef([]);
+  const [, setHistoryVersion] = useState(0);
+  const [confirmLeave, setConfirmLeave] = useState(false);
 
   const [newImageName, setNewImageName] = useState(imageName || '');
   const [newCollection, setNewCollection] = useState(imageCollection || '');
@@ -73,6 +154,12 @@ export default function EditImage() {
   const [saveError, setSaveError] = useState('');
   const email = useSelector(state => state.user.email);
 
+  const matrix = useMemo(() => colorMatrix(color), [color]);
+  const colorChanged = !isIdentity(matrix);
+  const canUndo = undoRef.current.length > 0;
+  const canRedo = redoRef.current.length > 0;
+  const dirty = canUndo || colorChanged || Boolean(cropRect);
+
   // Open at the top: the router keeps the library's scroll position, which on
   // phones left the photo scrolled out of view.
   useEffect(() => {
@@ -80,66 +167,58 @@ export default function EditImage() {
   }, []);
 
   useEffect(() => {
-    if (canvasRef.current) {
-      const ctx = canvasRef.current.getContext("2d");
-      ctx.lineCap = "round";
-      ctx.lineWidth = thickness;
-      ctxRef.current = ctx;
-    }
-    if (strokeCanvasRef.current) {
-      strokeCtxRef.current = strokeCanvasRef.current.getContext("2d");
-    }
-    // Mount-only context acquisition; `thickness` is applied per-stroke, so it
-    // is intentionally not a dependency here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!dirty) return undefined;
+    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
 
   /**
-   * Match the canvases' on-screen size to the displayed image and record the
-   * natural/displayed scale used to map pointer positions. Only the CSS size
-   * changes on resize, so existing artwork is preserved; the bitmap is sized
-   * once, on load.
+   * Match the overlay canvases to the base canvas: same bitmap size, same
+   * on-screen size, and record the source/displayed scale used to map pointer
+   * positions. Bitmaps are only resized when they differ, so artwork survives
+   * window resizes.
    */
-  const syncCanvasSize = useCallback((img, { initBitmap = false } = {}) => {
-    if (!img || !img.clientWidth || !img.clientHeight) return;
+  const syncLayers = useCallback(() => {
+    const base = baseRef.current;
+    if (!base || !base.clientWidth || !base.clientHeight) return;
     [canvasRef.current, strokeCanvasRef.current].forEach((canvas) => {
       if (!canvas) return;
-      if (initBitmap) {
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
+      if (canvas.width !== base.width || canvas.height !== base.height) {
+        canvas.width = base.width;
+        canvas.height = base.height;
       }
-      canvas.style.width = `${img.clientWidth}px`;
-      canvas.style.height = `${img.clientHeight}px`;
-      canvas.dataset.scaleX = (img.naturalWidth / img.clientWidth).toString();
-      canvas.dataset.scaleY = (img.naturalHeight / img.clientHeight).toString();
+      canvas.style.width = `${base.clientWidth}px`;
+      canvas.style.height = `${base.clientHeight}px`;
     });
+    scaleRef.current = { x: base.width / base.clientWidth, y: base.height / base.clientHeight };
     setLayoutVersion((v) => v + 1);
   }, []);
 
   useEffect(() => {
-    const img = imgRef.current;
-    if (!img || typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => {
-      if (img.complete && img.naturalWidth) syncCanvasSize(img);
-    });
-    observer.observe(img);
+    const base = baseRef.current;
+    if (!base || typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(() => syncLayers());
+    observer.observe(base);
     return () => observer.disconnect();
-  }, [syncCanvasSize, imageUrl]);
+  }, [syncLayers, imageUrl]);
 
-  const getScaledCoords = (e) => {
+  const pointFromEvent = (e) => {
     const canvas = canvasRef.current;
-    const scaleX = parseFloat(canvas.dataset.scaleX || "1");
-    const scaleY = parseFloat(canvas.dataset.scaleY || "1");
+    const box = canvas.getBoundingClientRect();
     return {
-      x: e.nativeEvent.offsetX * scaleX,
-      y: e.nativeEvent.offsetY * scaleY,
+      x: ((e.clientX - box.left) * canvas.width) / box.width,
+      y: ((e.clientY - box.top) * canvas.height) / box.height,
     };
   };
+
+  const brushWidth = () => thickness * scaleRef.current.x;
 
   /** Apply the current brush settings (width / cap / join / dash) to a context. */
   const applyBrushStyle = (ctx, { forceSolidRound = false } = {}) => {
     const type = STROKE_TYPES[strokeType] || STROKE_TYPES.round;
-    ctx.lineWidth = thickness;
+    const w = brushWidth();
+    ctx.lineWidth = w;
     if (forceSolidRound) {
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -147,7 +226,7 @@ export default function EditImage() {
     } else {
       ctx.lineCap = type.lineCap;
       ctx.lineJoin = type.lineJoin;
-      ctx.setLineDash(type.dash(thickness));
+      ctx.setLineDash(type.dash(w));
     }
   };
 
@@ -166,20 +245,134 @@ export default function EditImage() {
     ctx.stroke();
   };
 
+  const clearStrokeLayer = () => {
+    const sc = strokeCanvasRef.current;
+    if (sc) sc.getContext('2d').clearRect(0, 0, sc.width, sc.height);
+    strokePointsRef.current = [];
+  };
+
+  /** ↩️ History */
+  const bumpHistory = () => setHistoryVersion((v) => v + 1);
+
+  const pushHistory = (entry) => {
+    const undoStack = undoRef.current;
+    undoStack.push(entry);
+    redoRef.current = [];
+    let bytes = undoStack.reduce((sum, h) => sum + (h.data ? h.data.data.byteLength : 0), 0);
+    while (bytes > HISTORY_BYTES && undoStack.length > 1) {
+      const old = undoStack.shift();
+      bytes -= old.data ? old.data.data.byteLength : 0;
+    }
+    bumpHistory();
+  };
+
+  const snapshot = (canvas, r) => canvas.getContext('2d').getImageData(r.x, r.y, r.w, r.h);
+
+  /** Put an entry's pixels back and return an entry holding what was there. */
+  const swapPixels = (entry) => {
+    const canvas = entry.layer === 'base' ? baseRef.current : canvasRef.current;
+    const current = snapshot(canvas, entry.rect);
+    canvas.getContext('2d').putImageData(entry.data, entry.rect.x, entry.rect.y);
+    return { ...entry, data: current };
+  };
+
+  /** Rotate or flip the photo and the drawing together. */
+  const applyTransform = (op) => {
+    [baseRef.current, canvasRef.current].forEach((canvas) => {
+      const copy = document.createElement('canvas');
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      copy.getContext('2d').drawImage(canvas, 0, 0);
+      const { width: w, height: h } = copy;
+      if (op === 'rotateLeft' || op === 'rotateRight') {
+        canvas.width = h;
+        canvas.height = w;
+      }
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      if (op === 'rotateRight') { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
+      if (op === 'rotateLeft') { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); }
+      if (op === 'flipH') { ctx.translate(w, 0); ctx.scale(-1, 1); }
+      if (op === 'flipV') { ctx.translate(0, h); ctx.scale(1, -1); }
+      ctx.drawImage(copy, 0, 0);
+      ctx.restore();
+    });
+    setCropRect(null);
+    syncLayers();
+  };
+
+  const transform = (op) => {
+    applyTransform(op);
+    pushHistory({ op });
+  };
+
+  const undo = () => {
+    const entry = undoRef.current.pop();
+    if (!entry) return;
+    if (entry.op) {
+      applyTransform(INVERSE[entry.op]);
+      redoRef.current.push(entry);
+    } else {
+      redoRef.current.push(swapPixels(entry));
+    }
+    bumpHistory();
+  };
+
+  const redo = () => {
+    const entry = redoRef.current.pop();
+    if (!entry) return;
+    if (entry.op) {
+      applyTransform(entry.op);
+      undoRef.current.push(entry);
+    } else {
+      undoRef.current.push(swapPixels(entry));
+    }
+    bumpHistory();
+  };
+
+  // Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z and Ctrl/Cmd+Y; text fields keep their own undo.
+  useEffect(() => {
+    const onKey = (e) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.target.matches?.('input[type="text"], input:not([type]), textarea')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) redo(); else undo();
+      } else if (key === 'y') {
+        e.preventDefault();
+        redo();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
   /** ✏️ Drawing */
+  const eraseStroke = () => {
+    const ctx = canvasRef.current.getContext('2d');
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.strokeStyle = "rgba(0,0,0,1)";
+    applyBrushStyle(ctx, { forceSolidRound: true });
+    renderStrokePath(ctx);
+    ctx.globalCompositeOperation = "source-over";
+  };
+
   const startDrawing = (e) => {
-    if (tabValue !== 0) return;
-    if (!ctxRef.current) return;
     isDrawing.current = true;
-    const { x, y } = getScaledCoords(e);
-    strokePointsRef.current = [{ x, y }];
+    strokePointsRef.current = [pointFromEvent(e)];
 
     if (isEraser) {
-      const ctx = ctxRef.current;
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.strokeStyle = "rgba(0,0,0,1)";
-      applyBrushStyle(ctx, { forceSolidRound: true });
-      renderStrokePath(ctx);
+      // Erasing is live, so keep a copy to take the undo snapshot from afterwards.
+      const canvas = canvasRef.current;
+      const copy = document.createElement('canvas');
+      copy.width = canvas.width;
+      copy.height = canvas.height;
+      copy.getContext('2d').drawImage(canvas, 0, 0);
+      eraseBackupRef.current = copy;
+      eraseStroke();
     } else {
       // Live-preview transparency via the overlay element's CSS opacity.
       const sc = strokeCanvasRef.current;
@@ -188,22 +381,14 @@ export default function EditImage() {
   };
 
   const draw = (e) => {
-    if (tabValue !== 0) return;
     if (!isDrawing.current) return;
-    const { x, y } = getScaledCoords(e);
-    strokePointsRef.current.push({ x, y });
+    strokePointsRef.current.push(pointFromEvent(e));
 
     if (isEraser) {
-      const ctx = ctxRef.current;
-      if (!ctx) return;
-      ctx.globalCompositeOperation = "destination-out";
-      ctx.strokeStyle = "rgba(0,0,0,1)";
-      applyBrushStyle(ctx, { forceSolidRound: true });
-      renderStrokePath(ctx);
+      eraseStroke();
     } else {
-      const sctx = strokeCtxRef.current;
       const sc = strokeCanvasRef.current;
-      if (!sctx || !sc) return;
+      const sctx = sc.getContext('2d');
       sctx.clearRect(0, 0, sc.width, sc.height);
       sctx.globalCompositeOperation = "source-over";
       sctx.strokeStyle = brushColor;
@@ -213,69 +398,193 @@ export default function EditImage() {
   };
 
   const stopDrawing = () => {
-    if (tabValue !== 0) return;
     if (!isDrawing.current) return;
     isDrawing.current = false;
+    const canvas = canvasRef.current;
+    // Square caps and miter joins reach past half the width, so pad by a full width.
+    const rect = dirtyRect(strokePointsRef.current, brushWidth() + 2, canvas.width, canvas.height);
 
     if (isEraser) {
-      if (ctxRef.current) ctxRef.current.globalCompositeOperation = "source-over";
+      if (rect) pushHistory({ layer: 'draw', rect, data: snapshot(eraseBackupRef.current, rect) });
+      eraseBackupRef.current = null;
     } else {
+      if (rect) pushHistory({ layer: 'draw', rect, data: snapshot(canvas, rect) });
       // Composite the finished stroke onto the main canvas at the chosen alpha.
-      const mainCtx = ctxRef.current;
-      const sc = strokeCanvasRef.current;
-      const sctx = strokeCtxRef.current;
-      if (mainCtx && sc && sctx) {
-        mainCtx.save();
-        mainCtx.globalCompositeOperation = "source-over";
-        mainCtx.globalAlpha = brushOpacity / 100;
-        mainCtx.setLineDash([]);
-        mainCtx.drawImage(sc, 0, 0);
-        mainCtx.restore();
-        sctx.clearRect(0, 0, sc.width, sc.height);
-      }
+      const mainCtx = canvas.getContext('2d');
+      mainCtx.save();
+      mainCtx.globalCompositeOperation = "source-over";
+      mainCtx.globalAlpha = brushOpacity / 100;
+      mainCtx.setLineDash([]);
+      mainCtx.drawImage(strokeCanvasRef.current, 0, 0);
+      mainCtx.restore();
     }
-    strokePointsRef.current = [];
+    clearStrokeLayer();
+  };
+
+  /** 🩹 Touch up: edits base pixels inside a dirty rectangle only. */
+  const editBase = (rect, edit) => {
+    const ctx = baseRef.current.getContext('2d');
+    try {
+      const before = ctx.getImageData(rect.x, rect.y, rect.w, rect.h);
+      const region = ctx.getImageData(rect.x, rect.y, rect.w, rect.h);
+      edit(region);
+      ctx.putImageData(region, rect.x, rect.y);
+      pushHistory({ layer: 'base', rect, data: before });
+    } catch (err) {
+      // getImageData throws a SecurityError on a cross-origin (tainted) canvas.
+      setSaveError(err.name === 'SecurityError' ? CORS_MESSAGE : 'That touch-up didn’t work. Please try again.');
+    }
+  };
+
+  const renderMask = () => {
+    const sc = strokeCanvasRef.current;
+    const sctx = sc.getContext('2d');
+    sctx.clearRect(0, 0, sc.width, sc.height);
+    sctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue('--color-accent').trim() || 'white';
+    applyBrushStyle(sctx, { forceSolidRound: true });
+    renderStrokePath(sctx);
+  };
+
+  const startTouch = (e) => {
+    const p = pointFromEvent(e);
+    const base = baseRef.current;
+    if (touchMode === 'spot') {
+      const r = brushWidth() / 2;
+      const rect = dirtyRect([p], r + 3, base.width, base.height);
+      if (rect) editBase(rect, (region) => spotFill(region, p.x - rect.x, p.y - rect.y, r));
+      return;
+    }
+    isDrawing.current = true;
+    strokePointsRef.current = [p];
+    strokeCanvasRef.current.style.opacity = '0.45';
+    renderMask();
+  };
+
+  const moveTouch = (e) => {
+    if (!isDrawing.current) return;
+    strokePointsRef.current.push(pointFromEvent(e));
+    renderMask();
+  };
+
+  const stopTouch = () => {
+    if (!isDrawing.current) return;
+    isDrawing.current = false;
+    const base = baseRef.current;
+    const sc = strokeCanvasRef.current;
+    const rect = dirtyRect(strokePointsRef.current, brushWidth() / 2 + 2, base.width, base.height);
+    if (rect) {
+      const mask = snapshot(sc, rect);
+      editBase(rect, (region) => {
+        const target = touchMode === 'smooth'
+          ? boxBlur(region, Math.max(2, brushWidth() / 6))
+          : scaleRGB(region, touchMode === 'lighten' ? 1.3 : 0.75);
+        blendMasked(region, target, mask, touchStrength / 100);
+      });
+    }
+    clearStrokeLayer();
   };
 
   /** 📐 Crop Selection */
+  const cropRatio = (key = ratioKey, tall = portrait) => {
+    const option = RATIOS.find((r) => r.key === key);
+    const canvas = canvasRef.current;
+    if (!option || key === 'free' || !canvas) return null;
+    const value = key === 'original' ? canvas.width / canvas.height : option.value;
+    return tall && key !== 'original' ? 1 / value : value;
+  };
+
+  const chooseRatio = (key, tall = portrait) => {
+    setRatioKey(key);
+    setPortrait(tall);
+    const ratio = cropRatio(key, tall);
+    const { width: W, height: H } = canvasRef.current;
+    if (ratio) setCropRect(usableCrop(fitRatio(W, H, ratio), W, H));
+  };
+
   const startSelection = (e) => {
-    if (tabValue !== 1) return;
+    const p = pointFromEvent(e);
+    const tol = 22 * scaleRef.current.x; // matches the 44px touch target
+    const r = cropRect;
     setIsSelecting(true);
-    const { x, y } = getScaledCoords(e);
-    startPoint.current = { x, y };
+    if (r) {
+      const corners = [[r.x, r.y], [r.x + r.w, r.y], [r.x, r.y + r.h], [r.x + r.w, r.y + r.h]];
+      const hit = corners.findIndex(([cx, cy]) => Math.abs(p.x - cx) <= tol && Math.abs(p.y - cy) <= tol);
+      if (hit >= 0) {
+        const [ax, ay] = corners[3 - hit]; // the opposite corner stays put
+        cropDragRef.current = { mode: 'resize', anchor: { x: ax, y: ay } };
+        return;
+      }
+      if (p.x > r.x && p.x < r.x + r.w && p.y > r.y && p.y < r.y + r.h) {
+        cropDragRef.current = { mode: 'move', start: p, rect: r };
+        return;
+      }
+    }
+    cropDragRef.current = { mode: 'resize', anchor: p };
     setCropRect(null);
   };
 
   const updateSelection = (e) => {
-    if (tabValue !== 1 || !isSelecting) return;
-    const { x, y } = getScaledCoords(e);
-    const sx = startPoint.current.x;
-    const sy = startPoint.current.y;
-    setCropRect({
-      x: Math.min(sx, x),
-      y: Math.min(sy, y),
-      w: Math.abs(x - sx),
-      h: Math.abs(y - sy),
-    });
+    const drag = cropDragRef.current;
+    if (!drag) return;
+    const p = pointFromEvent(e);
+    const { width: W, height: H } = canvasRef.current;
+    setCropRect(drag.mode === 'move'
+      ? moveRect(drag.rect, p.x - drag.start.x, p.y - drag.start.y, W, H)
+      : rectFromDrag(drag.anchor, p, cropRatio(), W, H));
   };
 
   const stopSelection = () => {
-    if (tabValue !== 1) return;
+    if (!cropDragRef.current) return;
+    cropDragRef.current = null;
     setIsSelecting(false);
+    const { width: W, height: H } = canvasRef.current;
+    setCropRect((r) => usableCrop(r, W, H)); // a tap or tiny drag clears the selection
   };
 
-  /** 🎨 Adjust color filter string */
-  const filterString = `
-    hue-rotate(${hue}deg)
-    saturate(${saturation}%)
-    sepia(${temperature > 0 ? temperature : 0}%)
-    invert(${temperature < 0 ? -temperature : 0}%)
-  `;
-  const uploadImage = async (blob) => {
+  /** Arrow keys move the crop box; Shift+arrows resize it. */
+  const onCropKey = (e) => {
+    const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!step || !cropRect) return;
+    e.preventDefault();
+    const { width: W, height: H } = canvasRef.current;
+    const d = 10 * scaleRef.current.x;
+    const [sx, sy] = step;
+    let next;
+    if (e.shiftKey) {
+      const ratio = cropRatio();
+      const dw = ratio ? (sx || sy) * d : sx * d;
+      const dh = ratio ? dw / ratio : sy * d;
+      next = rectFromDrag(cropRect, { x: cropRect.x + cropRect.w + dw, y: cropRect.y + cropRect.h + dh }, ratio, W, H);
+    } else {
+      next = moveRect(cropRect, sx * d, sy * d, W, H);
+    }
+    setCropRect(usableCrop(next, W, H) || cropRect);
+  };
+
+  /** ◎ Brush reticle: a ring the size of the brush, moved without re-rendering. */
+  const showReticle = tab === 'draw' || tab === 'touch';
+  const hideReticle = () => {
+    if (reticleRef.current) reticleRef.current.style.display = 'none';
+  };
+  const moveReticle = (e) => {
+    const el = reticleRef.current;
+    if (!el) return;
+    if (!showReticle || (e.pointerType === 'touch' && !isDrawing.current)) {
+      hideReticle();
+      return;
+    }
+    const box = canvasRef.current.getBoundingClientRect();
+    el.style.display = 'block';
+    el.style.width = `${thickness}px`;
+    el.style.height = `${thickness}px`;
+    el.style.transform = `translate(${e.clientX - box.left - thickness / 2}px, ${e.clientY - box.top - thickness / 2}px)`;
+  };
+
+  const uploadImage = async (blob, fileName) => {
     const formData = new FormData();
-    formData.append('image', blob, `${newImageName || 'edited'}.png`);
+    formData.append('image', blob, fileName);
     formData.append('email', email);
-    formData.append('fileName', newImageName || 'edited.png');
+    formData.append('fileName', fileName);
     if (newCollection.trim()) {
       formData.append('collection', newCollection.trim());
     }
@@ -293,14 +602,15 @@ export default function EditImage() {
       return null;
     }
   };
-  // Promisified toBlob that surfaces the SecurityError thrown when the source
-  // image is cross-origin without CORS headers (a "tainted" canvas).
-  const canvasToBlob = (canvasEl) =>
+  // Promisified toBlob; it throws a SecurityError when the source image is
+  // cross-origin without CORS headers (a "tainted" canvas).
+  const canvasToBlob = (canvasEl, type) =>
     new Promise((resolve, reject) => {
       try {
         canvasEl.toBlob(
           (blob) => (blob ? resolve(blob) : reject(new Error('Could not export image.'))),
-          'image/png'
+          type,
+          0.92
         );
       } catch (err) {
         reject(err);
@@ -308,50 +618,50 @@ export default function EditImage() {
     });
 
   const handleSave = async () => {
-    const canvas = canvasRef.current;
-    const imgEl = document.getElementById("editImage");
-    if (!canvas || !imgEl) return;
+    const base = baseRef.current;
+    const drawing = canvasRef.current;
+    if (!base || !drawing) return;
 
     setSaving(true);
     setSaveError('');
     try {
-      // 1️⃣ Merge image + drawings
-      const mergedCanvas = document.createElement("canvas");
-      mergedCanvas.width = canvas.width;
-      mergedCanvas.height = canvas.height;
-      const mergedCtx = mergedCanvas.getContext("2d");
-      mergedCtx.filter = filterString;
-      mergedCtx.drawImage(imgEl, 0, 0, canvas.width, canvas.height);
-      mergedCtx.filter = "none";
-      mergedCtx.drawImage(canvas, 0, 0);
-
-      let exportCanvas = mergedCanvas;
-
-      // 2️⃣ Crop if a selection exists
-      if (cropRect) {
-        const cropCanvas = document.createElement("canvas");
-        cropCanvas.width = cropRect.w;
-        cropCanvas.height = cropRect.h;
-        const cropCtx = cropCanvas.getContext("2d");
-        cropCtx.drawImage(
-          mergedCanvas,
-          cropRect.x, cropRect.y, cropRect.w, cropRect.h,
-          0, 0, cropRect.w, cropRect.h
-        );
-        exportCanvas = cropCanvas;
-      }
-
-      // 3️⃣ Export (may throw on a CORS-tainted canvas) then upload
+      const file = exportFile(newImageName, imageName);
+      const { width: W, height: H } = base;
       let blob;
       try {
-        blob = await canvasToBlob(exportCanvas);
-      } catch {
-        throw new Error(
-          'This image can’t be saved because it is hosted without cross-origin permission.'
-        );
+        // 1️⃣ Photo → color → drawing on top
+        const merged = document.createElement("canvas");
+        merged.width = W;
+        merged.height = H;
+        const ctx = merged.getContext("2d");
+        if (file.type === 'image/jpeg') {
+          ctx.fillStyle = 'white'; // JPEG has no transparency; avoid black backgrounds
+          ctx.fillRect(0, 0, W, H);
+        }
+        ctx.drawImage(base, 0, 0);
+        if (colorChanged) {
+          const pixels = ctx.getImageData(0, 0, W, H);
+          ctx.putImageData(applyMatrix(pixels, matrix), 0, 0);
+        }
+        ctx.drawImage(drawing, 0, 0);
+
+        // 2️⃣ Crop if a selection exists
+        let exportCanvas = merged;
+        const crop = usableCrop(cropRect, W, H);
+        if (crop) {
+          exportCanvas = document.createElement("canvas");
+          exportCanvas.width = crop.w;
+          exportCanvas.height = crop.h;
+          exportCanvas.getContext("2d").drawImage(merged, crop.x, crop.y, crop.w, crop.h, 0, 0, crop.w, crop.h);
+        }
+
+        // 3️⃣ Export
+        blob = await canvasToBlob(exportCanvas, file.type);
+      } catch (err) {
+        throw err.name === 'SecurityError' ? new Error(CORS_MESSAGE) : err;
       }
 
-      const result = await uploadImage(blob);
+      const result = await uploadImage(blob, file.name);
       if (!result) throw new Error('Upload failed. Please try again.');
 
       // Only navigate once the save actually succeeded.
@@ -380,28 +690,90 @@ export default function EditImage() {
     );
   }
 
-  const scaleX = parseFloat(canvasRef.current?.dataset.scaleX || "1");
-  const scaleY = parseFloat(canvasRef.current?.dataset.scaleY || "1");
-  const pointerTool = tabValue === 0 || tabValue === 1;
+  const { x: scaleX, y: scaleY } = scaleRef.current;
+  const pointerTool = tab !== 'color';
+  const loaded = imageStatus === 'loaded';
+  const ratioFixed = ratioKey === 'free' || ratioKey === 'original' || ratioKey === '1:1';
+
+  const endPointer = (e) => {
+    if (tab === 'draw') stopDrawing();
+    if (tab === 'touch') stopTouch();
+    if (tab === 'crop') stopSelection();
+    if (e.pointerType === 'touch') hideReticle();
+  };
+
+  const startCompare = () => setComparing(true);
+  const stopCompare = () => setComparing(false);
 
   return (
     <div className="editor">
+      <svg className="editor__defs" aria-hidden="true" width="0" height="0">
+        <filter id="edit-color" colorInterpolationFilters="sRGB">
+          <feColorMatrix type="matrix" values={toSvgMatrix(matrix)} />
+        </filter>
+      </svg>
+
       <header className="editor__bar">
-        <Button component={RouterLink} to="/album_display" startIcon={<ArrowBackIcon />} sx={{ color: tokens.text, flexShrink: 0 }}>
+        <Button
+          component={RouterLink}
+          to="/album_display"
+          onClick={(e) => { if (dirty) { e.preventDefault(); setConfirmLeave(true); } }}
+          startIcon={<ArrowBackIcon />}
+          sx={{ color: tokens.text, flexShrink: 0 }}
+        >
           <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Back to library</Box>
           <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Back</Box>
         </Button>
-        <Typography component="h1" variant="h6" noWrap title={imageName} sx={{ flex: 1, minWidth: 0 }}>
+        {/* On phones the bar is full, so the name is only read out; it still shows under Save details. */}
+        <Typography
+          component="h1"
+          variant="h6"
+          noWrap
+          title={imageName}
+          sx={(theme) => ({ flex: 1, minWidth: 0, [theme.breakpoints.down('sm')]: visuallyHidden })}
+        >
           {imageName || 'Untitled photo'}
         </Typography>
+        <Box sx={{ display: 'flex', flexShrink: 0, ml: 'auto' }}>
+          <Tooltip title="Undo">
+            <span><IconButton aria-label="Undo" onClick={undo} disabled={!canUndo}><UndoIcon /></IconButton></span>
+          </Tooltip>
+          <Tooltip title="Redo">
+            <span><IconButton aria-label="Redo" onClick={redo} disabled={!canRedo}><RedoIcon /></IconButton></span>
+          </Tooltip>
+          <Tooltip title="Hold to compare with the original">
+            <span>
+              <IconButton
+                aria-label="Hold to compare with the original"
+                aria-pressed={comparing}
+                disabled={!loaded}
+                onPointerDown={startCompare}
+                onPointerUp={stopCompare}
+                onPointerLeave={stopCompare}
+                onPointerCancel={stopCompare}
+                onBlur={stopCompare}
+                onContextMenu={(e) => e.preventDefault()}
+                onKeyDown={(e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); startCompare(); } }}
+                onKeyUp={(e) => { if (e.key === ' ' || e.key === 'Enter') stopCompare(); }}
+              >
+                <CompareIcon />
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Box>
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={saving || imageStatus !== 'loaded'}
+          disabled={saving || !loaded}
           startIcon={saving ? <CircularProgress size={16} color="inherit" /> : null}
           sx={{ flexShrink: 0 }}
         >
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? "Saving…" : (
+            <>
+              <Box component="span" sx={{ display: { xs: 'none', sm: 'inline' } }}>Save changes</Box>
+              <Box component="span" sx={{ display: { xs: 'inline', sm: 'none' } }}>Save</Box>
+            </>
+          )}
         </Button>
       </header>
 
@@ -415,124 +787,195 @@ export default function EditImage() {
             </div>
           ) : (
             <div className="editor__canvas-wrap">
+              {/* Source only: loads the photo, which is then drawn into the base canvas. */}
               <img
                 ref={imgRef}
                 src={imageUrl}
-                alt={imageName || "Photo being edited"}
+                alt=""
                 crossOrigin="anonymous"
-                className="editor__image"
-                style={{ filter: filterString }}
+                hidden
                 id="editImage"
                 onError={() => setImageStatus('error')}
                 onLoad={(e) => {
-                  const img = e.target;
-                  syncCanvasSize(img, { initBitmap: true });
-                  // Acquire contexts here too, so drawing works regardless of
-                  // whether the canvas existed at initial mount.
-                  if (canvasRef.current) {
-                    const ctx = canvasRef.current.getContext("2d");
-                    ctx.lineCap = "round";
-                    ctxRef.current = ctx;
-                  }
-                  if (strokeCanvasRef.current) {
-                    strokeCtxRef.current = strokeCanvasRef.current.getContext("2d");
-                  }
+                  const img = e.currentTarget;
+                  const base = baseRef.current;
+                  if (!base) return;
+                  base.width = img.naturalWidth;
+                  base.height = img.naturalHeight;
+                  base.getContext('2d').drawImage(img, 0, 0);
+                  undoRef.current = [];
+                  redoRef.current = [];
                   setImageStatus('loaded');
+                  syncLayers();
                 }}
               />
-              {imageStatus === 'loading' && <CircularProgress className="editor__spinner" aria-label="Loading photo" />}
+              <canvas
+                ref={baseRef}
+                role="img"
+                aria-label={imageName || "Photo being edited"}
+                className="editor__image"
+                style={{
+                  visibility: loaded ? 'visible' : 'hidden',
+                  filter: colorChanged ? 'url(#edit-color)' : 'none',
+                }}
+              />
+              {!loaded && <CircularProgress className="editor__spinner" aria-label="Loading photo" />}
               {/* Overlay layer showing the in-progress brush stroke (preview only) */}
               <canvas
                 ref={strokeCanvasRef}
-                style={{ position: "absolute", top: 0, left: 0, pointerEvents: "none", zIndex: 2 }}
+                className="editor__layer"
+                style={{ pointerEvents: "none", zIndex: 2 }}
               />
               <canvas
                 ref={canvasRef}
-                aria-label={tabValue === 1 ? "Crop area: drag to select" : "Drawing area"}
+                className="editor__layer"
+                aria-label={tab === 'crop' ? "Crop area: drag to select" : "Drawing area"}
                 style={{
-                  position: "absolute",
-                  top: 0,
-                  left: 0,
-                  pointerEvents: pointerTool ? "auto" : "none",
-                  cursor: pointerTool ? "crosshair" : "default",
+                  pointerEvents: pointerTool && loaded ? "auto" : "none",
+                  cursor: showReticle ? "none" : pointerTool ? "crosshair" : "default",
                   touchAction: pointerTool ? "none" : "auto",
                 }}
                 onPointerDown={(e) => {
                   e.currentTarget.setPointerCapture?.(e.pointerId);
-                  if (tabValue === 0) startDrawing(e);
-                  if (tabValue === 1) startSelection(e);
+                  if (tab === 'draw') startDrawing(e);
+                  if (tab === 'touch') startTouch(e);
+                  if (tab === 'crop') startSelection(e);
+                  moveReticle(e);
                 }}
                 onPointerMove={(e) => {
-                  if (tabValue === 0) draw(e);
-                  if (tabValue === 1) updateSelection(e);
+                  moveReticle(e);
+                  if (tab === 'draw') draw(e);
+                  if (tab === 'touch') moveTouch(e);
+                  if (tab === 'crop') updateSelection(e);
                 }}
-                onPointerUp={(e) => {
-                  if (tabValue === 0) stopDrawing(e);
-                  if (tabValue === 1) stopSelection(e);
-                }}
-                onPointerCancel={(e) => {
-                  if (tabValue === 0) stopDrawing(e);
-                  if (tabValue === 1) stopSelection(e);
-                }}
+                onPointerUp={endPointer}
+                onPointerCancel={endPointer}
+                onPointerLeave={hideReticle}
               />
+              <Guides lines={GUIDES[guides]} />
               {cropRect && (
                 <div
                   className="editor__crop"
+                  tabIndex={tab === 'crop' ? 0 : -1}
+                  role="group"
+                  aria-label="Crop selection. Arrow keys move it; Shift and arrow keys resize it."
+                  onKeyDown={onCropKey}
                   style={{
                     top: `${cropRect.y / scaleY}px`,
                     left: `${cropRect.x / scaleX}px`,
                     width: `${cropRect.w / scaleX}px`,
                     height: `${cropRect.h / scaleY}px`,
                   }}
-                />
+                >
+                  {isSelecting && <Guides lines={GUIDES.thirds} />}
+                  {tab === 'crop' && ['tl', 'tr', 'bl', 'br'].map((c) => (
+                    <span key={c} className={`editor__handle editor__handle--${c}`} aria-hidden="true" />
+                  ))}
+                </div>
+              )}
+              <div ref={reticleRef} className="editor__reticle" aria-hidden="true" />
+              {comparing && (
+                <img src={imageUrl} alt="Original, before edits" crossOrigin="anonymous" className="editor__compare" />
               )}
             </div>
           )}
         </div>
 
         <aside className="editor__panel" aria-label="Editing tools">
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
+            <Typography id="guides-label" component="span" sx={{ ...toolLabelSx, mb: 0 }}>Guides</Typography>
+            <ToggleButtonGroup
+              value={guides}
+              exclusive
+              onChange={(_, v) => { if (v) setGuides(v); }}
+              size="small"
+              aria-labelledby="guides-label"
+              sx={{ flex: 1, '& .MuiToggleButton-root': { flex: 1, textTransform: 'none', fontSize: '0.75rem', px: 0.5 } }}
+            >
+              <ToggleButton value="off">Off</ToggleButton>
+              <ToggleButton value="thirds">Thirds</ToggleButton>
+              <ToggleButton value="grid">Grid</ToggleButton>
+              <ToggleButton value="center">Center</ToggleButton>
+            </ToggleButtonGroup>
+          </Box>
+
           <Tabs
-            value={tabValue}
-            onChange={(e, newValue) => setTabValue(newValue)}
+            value={tab}
+            onChange={(e, newValue) => { setTab(newValue); hideReticle(); }}
             variant="fullWidth"
             aria-label="Editing tool"
-            sx={{ borderBottom: 1, borderColor: "divider", mb: 2.5, '& .MuiTab-root': { textTransform: 'none', minHeight: 56, fontSize: '0.875rem' } }}
+            sx={{ borderBottom: 1, borderColor: "divider", mb: 2.5, '& .MuiTab-root': { textTransform: 'none', minHeight: 56, minWidth: 0, px: 0.5, fontSize: '0.875rem' } }}
           >
-            <Tab icon={<CreateIcon fontSize="small" />} label="Draw" />
-            <Tab icon={<CropIcon fontSize="small" />} label="Crop" />
-            <Tab icon={<ColorLensIcon fontSize="small" />} label="Color" />
+            <Tab value="draw" icon={<CreateIcon fontSize="small" />} label="Draw" />
+            <Tab value="touch" icon={<HealingIcon fontSize="small" />} label="Touch up" />
+            <Tab value="crop" icon={<CropIcon fontSize="small" />} label="Crop" />
+            <Tab value="color" icon={<ColorLensIcon fontSize="small" />} label="Color" />
           </Tabs>
 
-          {tabValue === 0 && (
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                <Box>
-                  <Typography component="label" htmlFor="brushColor" sx={toolLabelSx}>Brush color</Typography>
-                  <input
-                    type="color"
-                    id="brushColor"
-                    value={brushColor}
-                    onChange={(e) => setBrushColor(e.target.value)}
-                    className="editor__color"
-                    disabled={isEraser}
-                  />
+          {(tab === 'draw' || tab === 'touch') && (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5, mb: 2.5 }}>
+              {tab === 'draw' ? (
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                  <Box>
+                    <Typography component="label" htmlFor="brushColor" sx={toolLabelSx}>Brush color</Typography>
+                    <input
+                      type="color"
+                      id="brushColor"
+                      value={brushColor}
+                      onChange={(e) => setBrushColor(e.target.value)}
+                      className="editor__color"
+                      disabled={isEraser}
+                    />
+                  </Box>
+                  <ToggleButton
+                    value="eraser"
+                    selected={isEraser}
+                    onChange={() => setIsEraser((prev) => !prev)}
+                    aria-label="Eraser"
+                    sx={{ ml: 'auto', textTransform: 'none', gap: 1, height: 44 }}
+                  >
+                    <AutoFixOffIcon fontSize="small" /> Eraser
+                  </ToggleButton>
                 </Box>
-                <ToggleButton
-                  value="eraser"
-                  selected={isEraser}
-                  onChange={() => setIsEraser((prev) => !prev)}
-                  aria-label="Eraser"
-                  sx={{ ml: 'auto', textTransform: 'none', gap: 1, height: 44 }}
-                >
-                  <AutoFixOffIcon fontSize="small" /> Eraser
-                </ToggleButton>
-              </Box>
+              ) : (
+                <Box>
+                  <Typography id="touch-mode-label" component="span" sx={toolLabelSx}>Tool</Typography>
+                  <ToggleButtonGroup
+                    value={touchMode}
+                    exclusive
+                    onChange={(_, v) => { if (v) setTouchMode(v); }}
+                    size="small"
+                    fullWidth
+                    aria-labelledby="touch-mode-label"
+                  >
+                    {Object.entries(TOUCH_MODES).map(([key, cfg]) => (
+                      <ToggleButton key={key} value={key} sx={{ textTransform: "none", fontSize: "0.8125rem", px: 0.5 }}>
+                        {cfg.label}
+                      </ToggleButton>
+                    ))}
+                  </ToggleButtonGroup>
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                    {TOUCH_MODES[touchMode].hint}
+                  </Typography>
+                </Box>
+              )}
 
               <Box>
                 <Typography id="brush-size-label" component="span" sx={toolLabelSx}>Brush size: {thickness}px</Typography>
-                <Slider min={1} max={50} value={thickness} onChange={(_, v) => setThickness(v)} aria-labelledby="brush-size-label" />
+                <Slider min={1} max={60} value={thickness} onChange={(_, v) => setThickness(v)} aria-labelledby="brush-size-label" />
               </Box>
 
+              {tab === 'touch' && touchMode !== 'spot' && (
+                <Box>
+                  <Typography id="strength-label" component="span" sx={toolLabelSx}>Strength: {touchStrength}%</Typography>
+                  <Slider min={5} max={100} value={touchStrength} onChange={(_, v) => setTouchStrength(v)} aria-labelledby="strength-label" />
+                </Box>
+              )}
+            </Box>
+          )}
+
+          {tab === 'draw' && (
+            <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
               <Box>
                 <Typography id="brush-opacity-label" component="span" sx={toolLabelSx}>Opacity: {brushOpacity}%</Typography>
                 <Slider
@@ -566,31 +1009,101 @@ export default function EditImage() {
             </Box>
           )}
 
-          {tabValue === 1 && (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          {tab === 'crop' && (
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2.5 }}>
               <Typography variant="body2" color="text.secondary">
-                Drag across the photo to choose the area to keep. The crop is applied when you save.
+                Drag across the photo to choose the area to keep. Drag inside the box to move it, or a corner to resize it. The crop is applied when you save.
               </Typography>
-              <Button variant="outlined" onClick={() => setCropRect(null)} disabled={!cropRect} sx={{ alignSelf: 'flex-start' }}>
+
+              <Box>
+                <Typography id="ratio-label" component="span" sx={toolLabelSx}>Aspect ratio</Typography>
+                <Box role="group" aria-labelledby="ratio-label" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  {RATIOS.map((r) => (
+                    <Chip
+                      key={r.key}
+                      label={r.label}
+                      clickable
+                      aria-pressed={ratioKey === r.key}
+                      color={ratioKey === r.key ? 'primary' : 'default'}
+                      variant={ratioKey === r.key ? 'filled' : 'outlined'}
+                      onClick={() => chooseRatio(r.key)}
+                    />
+                  ))}
+                </Box>
+                <FormControlLabel
+                  sx={{ mt: 1 }}
+                  control={<Switch checked={portrait} disabled={ratioFixed} onChange={(e) => chooseRatio(ratioKey, e.target.checked)} />}
+                  label="Portrait"
+                />
+              </Box>
+
+              <Box>
+                <Typography id="rotate-label" component="span" sx={toolLabelSx}>Rotate & flip</Typography>
+                <Box role="group" aria-labelledby="rotate-label" sx={{ display: 'flex', gap: 1 }}>
+                  {[
+                    { op: 'rotateLeft', label: 'Rotate left', icon: <RotateLeftIcon /> },
+                    { op: 'rotateRight', label: 'Rotate right', icon: <RotateRightIcon /> },
+                    { op: 'flipH', label: 'Flip horizontally', icon: <FlipIcon /> },
+                    { op: 'flipV', label: 'Flip vertically', icon: <FlipIcon sx={{ transform: 'rotate(90deg)' }} /> },
+                  ].map(({ op, label, icon }) => (
+                    <Tooltip key={op} title={label}>
+                      <span>
+                        <IconButton
+                          aria-label={label}
+                          onClick={() => transform(op)}
+                          disabled={!loaded}
+                          sx={{ border: `1px solid ${tokens.border}`, borderRadius: 'var(--radius-control)' }}
+                        >
+                          {icon}
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  ))}
+                </Box>
+              </Box>
+
+              <Button variant="outlined" onClick={() => { setCropRect(null); setRatioKey('free'); }} disabled={!cropRect} sx={{ alignSelf: 'flex-start' }}>
                 Clear selection
               </Button>
             </Box>
           )}
 
-          {tabValue === 2 && (
+          {tab === 'color' && (
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
               <Box>
-                <Typography id="hue-label" component="span" sx={toolLabelSx}>Hue: {hue}°</Typography>
-                <Slider min={-180} max={180} value={hue} onChange={(_, v) => setHue(v)} aria-labelledby="hue-label" />
+                <Typography id="looks-label" component="span" sx={toolLabelSx}>Looks</Typography>
+                <Box role="group" aria-labelledby="looks-label" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                  {Object.entries(LOOKS).map(([name, look]) => {
+                    const active = Object.keys(look).every((k) => look[k] === color[k]);
+                    return (
+                      <Chip
+                        key={name}
+                        label={name}
+                        clickable
+                        aria-pressed={active}
+                        color={active ? 'primary' : 'default'}
+                        variant={active ? 'filled' : 'outlined'}
+                        onClick={() => setColor(look)}
+                      />
+                    );
+                  })}
+                </Box>
               </Box>
-              <Box>
-                <Typography id="saturation-label" component="span" sx={toolLabelSx}>Saturation: {saturation}%</Typography>
-                <Slider min={0} max={300} value={saturation} onChange={(_, v) => setSaturation(v)} aria-labelledby="saturation-label" />
-              </Box>
-              <Box>
-                <Typography id="temperature-label" component="span" sx={toolLabelSx}>Temperature: {temperature}</Typography>
-                <Slider min={-100} max={100} value={temperature} onChange={(_, v) => setTemperature(v)} aria-labelledby="temperature-label" />
-              </Box>
+              {COLOR_SLIDERS.map(({ key, label, min, max, unit = '' }) => (
+                <Box key={key}>
+                  <Typography id={`${key}-label`} component="span" sx={toolLabelSx}>{label}: {color[key]}{unit}</Typography>
+                  <Slider
+                    min={min}
+                    max={max}
+                    value={color[key]}
+                    onChange={(_, v) => setColor((c) => ({ ...c, [key]: v }))}
+                    aria-labelledby={`${key}-label`}
+                  />
+                </Box>
+              ))}
+              <Button variant="outlined" onClick={() => setColor(DEFAULT_COLOR)} disabled={!colorChanged} sx={{ alignSelf: 'flex-start' }}>
+                Reset color
+              </Button>
             </Box>
           )}
 
@@ -618,6 +1131,16 @@ export default function EditImage() {
           </Box>
         </aside>
       </div>
+
+      <ConfirmDialog
+        open={confirmLeave}
+        title="Discard your edits?"
+        confirmLabel="Discard edits"
+        onConfirm={() => navigate('/album_display')}
+        onClose={() => setConfirmLeave(false)}
+      >
+        Your changes to this photo haven’t been saved.
+      </ConfirmDialog>
 
       <Snackbar
         open={Boolean(saveError)}
