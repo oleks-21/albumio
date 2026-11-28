@@ -41,11 +41,17 @@ describe('useImageStatus', () => {
     expect(screen.getByTestId('status')).toHaveTextContent('loaded');
   });
 
-  test('a load that never finishes becomes an error with retry', () => {
+  test('a slow load keeps downloading instead of being cut off', () => {
+    // A timeout used to flip slow or not-yet-requested lazy tiles to 'error',
+    // unmounting the <img> mid-download so it only appeared after a retry.
     jest.useFakeTimers();
     render(<Thumb src="https://img.test/slow.jpg" />);
-    act(() => { jest.advanceTimersByTime(20001); });
-    expect(screen.getByTestId('status')).toHaveTextContent('error');
+    const el = document.querySelector('img');
+    act(() => { jest.advanceTimersByTime(60000); });
+    expect(screen.getByTestId('status')).toHaveTextContent('loading');
+    expect(document.querySelector('img')).toBe(el);
+    fireEvent.load(el);
+    expect(screen.getByTestId('status')).toHaveTextContent('loaded');
     jest.useRealTimers();
   });
 });
@@ -82,5 +88,15 @@ describe('useImageStatus with an identity', () => {
     rerender(<Signed src="https://img.test/a?sig=2" id="p1" />);
     expect(screen.getByTestId('status')).toHaveTextContent('loading');
     expect(screen.getByTestId('img')).toHaveAttribute('src', 'https://img.test/a?sig=2');
+  });
+});
+
+describe('thumbUrl', () => {
+  const { thumbUrl } = require('../Album/PhotoCard');
+  test('adds a resize to ImageKit URLs that already have a query', () => {
+    expect(thumbUrl('https://ik.imagekit.io/a/b.jpg?updatedAt=1')).toBe('https://ik.imagekit.io/a/b.jpg?updatedAt=1&tr=w-640');
+  });
+  test('leaves other URLs untouched', () => {
+    expect(thumbUrl('https://img.test/a.jpg')).toBe('https://img.test/a.jpg');
   });
 });

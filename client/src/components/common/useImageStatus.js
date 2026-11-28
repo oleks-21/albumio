@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
-
-const LOAD_TIMEOUT_MS = 20000;
+import { useCallback, useState } from 'react';
 
 const initial = (src, identity) => ({ src, identity, attempt: 0, status: src ? 'loading' : 'error' });
 
 /**
  * Tracks one <img>'s lifecycle so the UI never shows an indefinitely blank
- * tile: 'loading' → 'loaded' | 'error'. A load that hasn't finished within the
- * timeout counts as an error. `retry()` re-requests with a cache-busting param.
+ * tile: 'loading' → 'loaded' | 'error'. `retry()` re-requests with a
+ * cache-busting param. There is deliberately no client timeout: it fired for
+ * lazy tiles the browser hadn't requested yet and for large photos still
+ * downloading, then unmounted the <img> and aborted them. Stalled requests
+ * still end in the browser's own error event.
  *
  * Spread `ref`, `onLoad` and `onError` onto the <img>. The ref matters: a
  * cached image can finish loading before React has run effects for it, so
@@ -19,7 +20,7 @@ const initial = (src, identity) => ({ src, identity, attempt: 0, status: src ? '
  * Signed URLs pass `bust: false`: a cache-busting parameter would break the
  * signature, so their retries rely on the caller fetching a fresh URL.
  */
-export default function useImageStatus(propSrc, { timeout = LOAD_TIMEOUT_MS, identity, bust = true } = {}) {
+export default function useImageStatus(propSrc, { identity, bust = true } = {}) {
   const [state, setState] = useState(() => initial(propSrc, identity));
 
   // Reset during render when the source changes. Doing this in an effect let a
@@ -33,15 +34,6 @@ export default function useImageStatus(propSrc, { timeout = LOAD_TIMEOUT_MS, ide
     }
   }
   const { status, attempt, src } = current;
-
-  useEffect(() => {
-    if (status !== 'loading') return undefined;
-    const timer = setTimeout(
-      () => setState((s) => (s.src === src && s.attempt === attempt && s.status === 'loading' ? { ...s, status: 'error' } : s)),
-      timeout
-    );
-    return () => clearTimeout(timer);
-  }, [src, status, attempt, timeout]);
 
   const onLoad = useCallback(
     () => setState((s) => (s.src === src && s.status !== 'loaded' ? { ...s, status: 'loaded' } : s)),

@@ -14,6 +14,14 @@ import useImageStatus from '../common/useImageStatus';
 import { collectionLabel } from '../CollectionDisplay/CollectionDisplay';
 import { tokens } from '../../theme';
 
+/** Library originals are multi-MB; ImageKit resizes on the fly, so tiles fetch ~1/7 the bytes. */
+export const thumbUrl = (url) => {
+  if (!url || !url.startsWith('https://ik.imagekit.io/')) return url;
+  const u = new URL(url);
+  u.searchParams.set('tr', 'w-640');
+  return u.toString();
+};
+
 /**
  * One photo tile. The thumbnail is a real <button>; the selection toggle and
  * the overflow menu are sibling controls (never nested inside it).
@@ -26,7 +34,7 @@ function PhotoCard({
   photo, selectionMode = false, selected = false, selectable = true, signed = false,
   onOpen, onToggleSelect, onEdit, onRequestDelete, actions, onRetryImage,
 }) {
-  const img = useImageStatus(photo.url, { identity: photo.id, bust: !signed });
+  const img = useImageStatus(signed ? photo.url : thumbUrl(photo.url), { identity: photo.id, bust: !signed });
   const [menuAnchor, setMenuAnchor] = useState(null);
   const key = photo.id ?? photo.name;
   const name = photo.title ?? photo.name;
