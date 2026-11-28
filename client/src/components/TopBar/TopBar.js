@@ -40,6 +40,11 @@ const navLinkSx = (active) => ({
   '&:hover': { color: active ? tokens.onHighlight : tokens.text, backgroundColor: active ? tokens.highlight : tokens.surfaceSubtle },
 });
 
+// Phones get a shorter header call-to-action so the menu button never gets pushed off-screen.
+const ctaSx = { whiteSpace: 'nowrap', flexShrink: 0, px: { xs: 2, sm: 2.25 } };
+const wideLabel = { display: { xs: 'none', sm: 'inline' } };
+const narrowLabel = { display: { xs: 'inline', sm: 'none' } };
+
 export default function TopBar({ onOpenAuth }) {
   const email = useSelector(state => state.user.email);
   const isLoggedIn = useSelector(state => state.user.isLoggedIn);
@@ -130,7 +135,7 @@ export default function TopBar({ onOpenAuth }) {
             height: { xs: HEADER_HEIGHT.xs - 12, md: HEADER_HEIGHT.md - 14 },
             display: 'flex',
             alignItems: 'center',
-            gap: 2,
+            gap: { xs: 1, sm: 2 },
             borderRadius: 999,
             backgroundColor: tokens.headerBg,
             border: `1px solid ${tokens.border}`,
@@ -172,7 +177,7 @@ export default function TopBar({ onOpenAuth }) {
                   component={RouterLink}
                   to="/screen"
                   aria-label="Connect a screen"
-                  sx={{ color: tokens.text, width: 44, height: 44 }}
+                  sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: tokens.text, width: 44, height: 44 }}
                 >
                   <CastIcon />
                 </IconButton>
@@ -181,8 +186,9 @@ export default function TopBar({ onOpenAuth }) {
             {guestChrome ? null : isLoggedIn ? (
               <>
                 {!onLibrary && !onEvents && (
-                  <Button variant="contained" component={RouterLink} to={LIBRARY_PATH}>
-                    Open library
+                  <Button variant="contained" component={RouterLink} to={LIBRARY_PATH} sx={ctaSx}>
+                    <Box component="span" sx={wideLabel}>Open library</Box>
+                    <Box component="span" sx={narrowLabel}>Library</Box>
                   </Button>
                 )}
                 <Button
@@ -209,8 +215,9 @@ export default function TopBar({ onOpenAuth }) {
                 >
                   Log in
                 </Button>
-                <Button variant="contained" onClick={() => openAuth('register')}>
-                  Create account
+                <Button variant="contained" onClick={() => openAuth('register')} sx={ctaSx}>
+                  <Box component="span" sx={wideLabel}>Create account</Box>
+                  <Box component="span" sx={narrowLabel}>Sign up</Box>
                 </Button>
               </>
             )}
@@ -279,6 +286,9 @@ export default function TopBar({ onOpenAuth }) {
               <ListItemText primary={link.label} />
             </ListItemButton>
           ))}
+          <ListItemButton component={RouterLink} to="/screen" onClick={() => setDrawerOpen(false)} sx={{ minHeight: 48 }}>
+            <ListItemText primary="Connect a screen" />
+          </ListItemButton>
         </List>
         <Divider />
         <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
