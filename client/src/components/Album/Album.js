@@ -18,7 +18,7 @@ import PhotoCard from './PhotoCard';
 import FileSelect from '../FileSelect/FileSelect';
 import Preview from '../Preview/Preview';
 import Slideshow from '../Slideshow/Slideshow';
-import CollectionDisplay, { collectionCounts, collectionLabel } from '../CollectionDisplay/CollectionDisplay';
+import CollectionDisplay, { collectionCounts, collectionLabel, tagCounts } from '../CollectionDisplay/CollectionDisplay';
 import SavedSlideshowList, { SaveSlideshowDialog } from '../Preset/Preset';
 import usePresets from '../Preset/usePresets';
 import ConfirmDialog from '../common/ConfirmDialog';
@@ -37,7 +37,7 @@ export default function Album() {
   const email = useSelector(state => state.user.email);
   const navigate = useNavigate();
   const {
-    images, loading, error, fetchImages, addImages, deleteImage, renameImage, updateCollection,
+    images, loading, error, fetchImages, addImages, deleteImage, renameImage, updateCollection, updateTags,
   } = useLibraryImages(email);
   const presetsApi = usePresets(email);
 
@@ -46,6 +46,7 @@ export default function Album() {
   const [sort, setSort] = useState('asc');
   const [fit, setFit] = useState('cover');
   const [selectedCollections, setSelectedCollections] = useState([]);
+  const [selectedTags, setSelectedTags] = useState([]);
   const [activePreset, setActivePreset] = useState(null); // { name, names[] }
 
   // Grid selection (for saving slideshows) — independent of filtering.
@@ -65,6 +66,7 @@ export default function Album() {
   const notify = useCallback((message, severity = 'success') => setToast({ message, severity }), []);
 
   const collections = useMemo(() => collectionCounts(images), [images]);
+  const tags = useMemo(() => tagCounts(images), [images]);
   const byName = useMemo(() => new Map(images.map((img) => [img.name, img])), [images]);
 
   const { visible, missingInPreset } = useMemo(() => {
@@ -74,15 +76,17 @@ export default function Album() {
       const unique = [...new Set(activePreset.names)];
       base = unique.map((n) => byName.get(n)).filter(Boolean);
       missing = unique.length - base.length;
-    } else if (selectedCollections.length > 0) {
-      base = images.filter((img) => selectedCollections.includes(img.collection));
     } else {
-      base = images;
+      base = images.filter((img) =>
+        (selectedCollections.length === 0 || selectedCollections.includes(img.collection))
+        && selectedTags.every((tag) => img.tags.includes(tag))
+      );
     }
     const q = search.trim().toLocaleLowerCase();
     if (q) {
       base = base.filter((img) =>
         img.name.toLocaleLowerCase().includes(q) || img.collection.toLocaleLowerCase().includes(q)
+        || img.tags.some((tag) => tag.toLocaleLowerCase().includes(q))
       );
     }
     // Saved slideshows keep their saved (server) order.
@@ -91,11 +95,13 @@ export default function Album() {
       if (sort === 'desc') base.reverse();
     }
     return { visible: base, missingInPreset: missing };
-  }, [images, byName, activePreset, selectedCollections, search, sort]);
+  }, [images, byName, activePreset, selectedCollections, selectedTags, search, sort]);
 
   let scopeLabel = 'all photos';
   if (activePreset) scopeLabel = `saved slideshow “${activePreset.name}”`;
-  else if (selectedCollections.length) scopeLabel = selectedCollections.map(collectionLabel).join(', ');
+  else if (selectedCollections.length || selectedTags.length) {
+    scopeLabel = [...selectedCollections.map(collectionLabel), ...selectedTags.map((tag) => `#${tag}`)].join(', ');
+  }
   if (search.trim()) scopeLabel += ` matching “${search.trim()}”`;
 
   /* ---------- Filters ---------- */
@@ -103,16 +109,24 @@ export default function Album() {
     setActivePreset(null);
     setSelectedCollections((prev) => (prev.includes(name) ? prev.filter((c) => c !== name) : [...prev, name]));
   };
+  const toggleTag = (tag) => {
+    setActivePreset(null);
+    setSelectedTags((prev) => (prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]));
+  };
+  const clearFilters = () => {
+    setSelectedCollections([]);
+    setSelectedTags([]);
+  };
   const showAll = () => {
     setActivePreset(null);
-    setSelectedCollections([]);
+    clearFilters();
     setCollectionsOpen(false);
   };
 
   const applyPreset = async (name) => {
     try {
       const names = await presetsApi.loadPreset(name);
-      setSelectedCollections([]);
+      clearFilters();
       setActivePreset({ name, names });
       setCollectionsOpen(false);
     } catch (err) {
@@ -168,7 +182,7 @@ export default function Album() {
   };
 
   const editPhoto = useCallback((photo) => {
-    navigate('/edit', { state: { imageUrl: photo.url, imageName: photo.name, collection: photo.collection } });
+    navigate('/edit', { state: { imageUrl: photo.url, imageName: photo.name, collection: photo.collection, tags: photo.tags } });
   }, [navigate]);
 
   /* ---------- Deletion ---------- */
@@ -196,10 +210,13 @@ export default function Album() {
         collections={collections}
         totalCount={images.length}
         selectedCollections={selectedCollections}
-        allActive={!activePreset && selectedCollections.length === 0}
+        allActive={!activePreset && selectedCollections.length === 0 && selectedTags.length === 0}
         onToggle={toggleCollection}
         onShowAll={showAll}
-        onClear={() => setSelectedCollections([])}
+        onClear={clearFilters}
+        tags={tags}
+        selectedTags={selectedTags}
+        onToggleTag={toggleTag}
       />
       <Divider sx={{ my: 2 }} />
       <SavedSlideshowList
@@ -304,7 +321,9 @@ export default function Album() {
           onFit={setFit}
           selectedCollections={selectedCollections}
           onRemoveCollection={toggleCollection}
-          onClearFilters={() => setSelectedCollections([])}
+          selectedTags={selectedTags}
+          onRemoveTag={toggleTag}
+          onClearFilters={clearFilters}
           activePreset={activePreset}
           onExitPreset={() => setActivePreset(null)}
           missingInPreset={missingInPreset}
@@ -378,6 +397,8 @@ export default function Album() {
           onClose={closePreview}
           onRename={handleRename}
           onCollectionSave={updateCollection}
+          onTagsSave={updateTags}
+          allTags={tags.map((t) => t.name)}
           onEdit={editPhoto}
           collections={collections.map((c) => c.name).filter(Boolean)}
           existingNames={images.map((img) => img.name)}

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE } from '../../api';
 
 /** Normalize a server/upload record into the shape the library uses. */
-export const toPhoto = ({ name, url, collection }) => ({
+export const toPhoto = ({ name, url, collection, tags }) => ({
   name,
   url,
   collection: collection || '',
+  tags: tags || [],
   // Kept for components that still read `file.name` (e.g. preset ids).
   file: { name },
 });
@@ -129,5 +130,26 @@ export default function useLibraryImages(email) {
     );
   }, [email]);
 
-  return { images, loading, error, fetchImages, addImages, deleteImage, renameImage, updateCollection };
+  const updateTags = useCallback(async (imageName, tags) => {
+    let response;
+    try {
+      response = await fetch(`${API_BASE}/api/update-tags`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageName, email, tags }),
+      });
+    } catch {
+      throw new Error('Could not update the tags. Please check your connection and try again.');
+    }
+    const result = await readJson(response);
+    if (!response.ok || !result.success) {
+      throw new Error(result.message || 'Could not update the tags. Please try again.');
+    }
+    // The server returns the cleaned list (trimmed, de-duplicated).
+    setImages((prev) =>
+      prev.map((img) => (img.name === imageName ? { ...img, tags: result.tags || tags } : img))
+    );
+  }, [email]);
+
+  return { images, loading, error, fetchImages, addImages, deleteImage, renameImage, updateCollection, updateTags };
 }

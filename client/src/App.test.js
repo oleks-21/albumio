@@ -5,9 +5,9 @@ import App from './App';
 import store, { login, logout } from './store/store';
 
 const PHOTOS = [
-  { name: 'beach.jpg', url: 'https://img.test/beach.jpg', collection: 'Summer' },
-  { name: 'cabin.jpg', url: 'https://img.test/cabin.jpg', collection: 'Winter' },
-  { name: 'dunes.jpg', url: 'https://img.test/dunes.jpg', collection: 'Summer' },
+  { name: 'beach.jpg', url: 'https://img.test/beach.jpg', collection: 'Summer', tags: ['dog', 'sea'] },
+  { name: 'cabin.jpg', url: 'https://img.test/cabin.jpg', collection: 'Winter', tags: ['dog'] },
+  { name: 'dunes.jpg', url: 'https://img.test/dunes.jpg', collection: 'Summer', tags: ['sea'] },
 ];
 
 const json = (body, status = 200) =>
@@ -161,6 +161,34 @@ describe('library', () => {
     expect(visibleNames()).toEqual(['cabin.jpg']);
     fireEvent.click(screen.getByRole('checkbox', { name: /Summer/ }));
     expect(screen.queryByText('Saved slideshow: Favourites')).not.toBeInTheDocument();
+  });
+
+  test('tags filter the library (every selected tag must match) and are edited in the viewer', async () => {
+    const calls = mockApi({ 'POST /api/update-tags': (body) => json({ success: true, tags: body.tags }) });
+    renderAt('/album_display');
+    await screen.findByRole('list', { name: 'Photos' });
+    const tags = within(screen.getByRole('region', { name: 'Tags' }));
+
+    fireEvent.click(tags.getByRole('checkbox', { name: /dog/ }));
+    expect(visibleNames()).toEqual(['beach.jpg', 'cabin.jpg']);
+    fireEvent.click(tags.getByRole('checkbox', { name: /sea/ }));
+    expect(visibleNames()).toEqual(['beach.jpg']);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Summer/ }));
+    expect(visibleNames()).toEqual(['beach.jpg']);
+    fireEvent.click(screen.getByRole('button', { name: /^All photos/ }));
+    expect(visibleNames()).toEqual(['beach.jpg', 'cabin.jpg', 'dunes.jpg']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open cabin.jpg' }));
+    const viewer = await screen.findByRole('dialog');
+    openDetails(viewer);
+    // A typed-but-not-entered tag is still saved.
+    fireEvent.change(within(viewer).getByRole('combobox', { name: 'Tags' }), { target: { value: 'snow' } });
+    fireEvent.click(within(viewer).getByRole('button', { name: 'Save tags' }));
+    await within(viewer).findByText('Tags saved.');
+    expect(calls.find((c) => c.pathname === '/api/update-tags').body).toMatchObject({ imageName: 'cabin.jpg', tags: ['dog', 'snow'] });
+    fireEvent.keyDown(viewer, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(tags.getByRole('checkbox', { name: /snow/ })).toBeInTheDocument();
   });
 
   test('rename updates the library and later requests use the new name', async () => {

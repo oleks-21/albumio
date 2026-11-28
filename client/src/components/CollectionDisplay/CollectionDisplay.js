@@ -51,11 +51,74 @@ export function collectionCounts(images) {
 
 export const collectionLabel = (name) => (name === UNFILED ? 'Unfiled' : name);
 
+/** Builds [{ name, count }] of every tag on the loaded photos, sorted by name. */
+export function tagCounts(images) {
+  const counts = new Map();
+  images.forEach((img) => img.tags.forEach((tag) => counts.set(tag, (counts.get(tag) || 0) + 1)));
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
+}
+
+const headingSx = { fontSize: '0.8125rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: tokens.textSecondary };
+
+/** A list of checkbox rows with counts, shared by collections and tags. */
+function FilterList({ items, selected, onToggle, label = (name) => name }) {
+  return (
+    <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
+      {items.map(({ name, count }) => {
+        const checked = selected.includes(name);
+        return (
+          <li key={name || '__unfiled'}>
+            <Box
+              component="button"
+              type="button"
+              role="checkbox"
+              aria-checked={checked}
+              onClick={() => onToggle(name)}
+              sx={{ ...rowSx(checked), width: '100%' }}
+            >
+              <Box
+                component="span"
+                aria-hidden
+                sx={{
+                  width: 18,
+                  height: 18,
+                  flexShrink: 0,
+                  display: 'grid',
+                  placeItems: 'center',
+                  borderRadius: '50%',
+                  border: `1.5px solid ${checked ? tokens.onHighlight : tokens.textSecondary}`,
+                  backgroundColor: checked ? tokens.onHighlight : 'transparent',
+                  color: tokens.highlight,
+                }}
+              >
+                {checked && <CheckIcon sx={{ fontSize: 14 }} />}
+              </Box>
+              <Box
+                component="span"
+                sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontStyle: name ? 'normal' : 'italic' }}
+              >
+                {label(name)}
+              </Box>
+              <Box component="span" sx={countSx}>{count}</Box>
+            </Box>
+          </li>
+        );
+      })}
+    </Box>
+  );
+}
+
 /**
- * Library collection filter. Multi-select with OR semantics; "All photos"
- * clears every filter (collections and an applied saved slideshow).
+ * Library filter. Collections are multi-select with OR semantics; tags narrow
+ * further, a photo must carry every selected tag. "All photos" clears every
+ * filter (collections, tags and an applied saved slideshow).
  */
-export default function CollectionDisplay({ collections, totalCount, selectedCollections, allActive, onToggle, onShowAll, onClear }) {
+export default function CollectionDisplay({
+  collections, totalCount, selectedCollections, allActive, onToggle, onShowAll, onClear,
+  tags = [], selectedTags = [], onToggleTag,
+}) {
   return (
     <Box component="section" aria-labelledby="collections-heading">
       <Box
@@ -71,14 +134,10 @@ export default function CollectionDisplay({ collections, totalCount, selectedCol
       </Box>
 
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 1.5, mb: 0.5, minHeight: 32 }}>
-        <Typography
-          id="collections-heading"
-          component="h2"
-          sx={{ fontSize: '0.8125rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: tokens.textSecondary }}
-        >
+        <Typography id="collections-heading" component="h2" sx={headingSx}>
           Collections
         </Typography>
-        {selectedCollections.length > 0 && (
+        {selectedCollections.length + selectedTags.length > 0 && (
           <Button size="small" onClick={onClear} sx={{ minHeight: 32, py: 0, px: 1, mr: -1 }}>
             Clear filters
           </Button>
@@ -90,47 +149,17 @@ export default function CollectionDisplay({ collections, totalCount, selectedCol
           Collections appear here once you add photos.
         </Typography>
       ) : (
-        <Box component="ul" sx={{ listStyle: 'none', m: 0, p: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }}>
-          {collections.map(({ name, count }) => {
-            const checked = selectedCollections.includes(name);
-            return (
-              <li key={name || '__unfiled'}>
-                <Box
-                  component="button"
-                  type="button"
-                  role="checkbox"
-                  aria-checked={checked}
-                  onClick={() => onToggle(name)}
-                  sx={{ ...rowSx(checked), width: '100%' }}
-                >
-                  <Box
-                    component="span"
-                    aria-hidden
-                    sx={{
-                      width: 18,
-                      height: 18,
-                      flexShrink: 0,
-                      display: 'grid',
-                      placeItems: 'center',
-                      borderRadius: '50%',
-                      border: `1.5px solid ${checked ? tokens.onHighlight : tokens.textSecondary}`,
-                      backgroundColor: checked ? tokens.onHighlight : 'transparent',
-                      color: tokens.highlight,
-                    }}
-                  >
-                    {checked && <CheckIcon sx={{ fontSize: 14 }} />}
-                  </Box>
-                  <Box
-                    component="span"
-                    sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontStyle: name ? 'normal' : 'italic' }}
-                  >
-                    {collectionLabel(name)}
-                  </Box>
-                  <Box component="span" sx={countSx}>{count}</Box>
-                </Box>
-              </li>
-            );
-          })}
+        <FilterList items={collections} selected={selectedCollections} onToggle={onToggle} label={collectionLabel} />
+      )}
+
+      {tags.length > 0 && (
+        <Box component="section" aria-labelledby="tags-heading" sx={{ mt: 2 }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', px: 1.5, mb: 0.5, minHeight: 32 }}>
+            <Typography id="tags-heading" component="h2" sx={headingSx}>
+              Tags
+            </Typography>
+          </Box>
+          <FilterList items={tags} selected={selectedTags} onToggle={onToggleTag} />
         </Box>
       )}
     </Box>

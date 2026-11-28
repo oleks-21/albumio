@@ -98,7 +98,7 @@ function Guides({ lines }) {
 export default function EditImage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { imageUrl, imageName, collection: imageCollection } = location.state || {};
+  const { imageUrl, imageName, collection: imageCollection, tags: imageTags } = location.state || {};
   const [tab, setTab] = useState('draw');
 
   // Layers: base (photo pixels + touch-ups) → drawing → stroke preview.
@@ -588,6 +588,8 @@ export default function EditImage() {
     if (newCollection.trim()) {
       formData.append('collection', newCollection.trim());
     }
+    // Re-uploading overwrites the photo, so carry its tags over.
+    if (imageTags?.length) formData.append('tags', JSON.stringify(imageTags));
 
     try {
       const response = await fetch(`${API_BASE}/api/upload-image`, {

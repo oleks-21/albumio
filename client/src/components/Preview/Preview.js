@@ -35,15 +35,15 @@ function FieldStatus({ state }) {
 
 /**
  * Photo viewer. Large uncropped image with previous/next over the current
- * visible list, plus a details panel for rename / collection / edit.
+ * visible list, plus a details panel for rename / collection / tags / edit.
  *
  * Event albums pass `renderDetails` for their own panel (attribution and only
  * the actions the viewer's capabilities allow), and `signed` URLs that
  * `onImageRetry` refreshes.
  */
 export default function Preview({
-  photos, index, onIndexChange, onClose, onRename, onCollectionSave, onEdit,
-  collections = [], existingNames = [], hasSavedSlideshows,
+  photos, index, onIndexChange, onClose, onRename, onCollectionSave, onTagsSave, onEdit,
+  collections = [], allTags = [], existingNames = [], hasSavedSlideshows,
   renderDetails, detailsLabel = 'Details and editing', signed = false, onImageRetry,
 }) {
   const photo = photos[index];
@@ -53,6 +53,9 @@ export default function Preview({
   const [collection, setCollection] = useState(photo?.collection || '');
   const [nameState, setNameState] = useState({ status: 'idle' });
   const [collectionState, setCollectionState] = useState({ status: 'idle' });
+  const [tags, setTags] = useState(photo?.tags || []);
+  const [tagInput, setTagInput] = useState('');
+  const [tagsState, setTagsState] = useState({ status: 'idle' });
   const img = useImageStatus(photo?.url, { identity: photo?.id, bust: !signed });
 
   // Reset the form when moving to another photo. Keyed on position only, so a
@@ -62,6 +65,9 @@ export default function Preview({
     setCollection(photo?.collection || '');
     setNameState({ status: 'idle' });
     setCollectionState({ status: 'idle' });
+    setTags(photo?.tags || []);
+    setTagInput('');
+    setTagsState({ status: 'idle' });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index]);
 
@@ -106,6 +112,23 @@ export default function Preview({
       setCollectionState({ status: 'success', message: `Moved to “${trimmedCollection}”.` });
     } catch (err) {
       setCollectionState({ status: 'error', message: err.message });
+    }
+  };
+
+  // A tag still being typed counts, so "Save tags" never drops it.
+  const pendingTags = tagInput.trim() && !tags.includes(tagInput.trim()) ? [...tags, tagInput.trim()] : tags;
+  const tagsChanged = pendingTags.join('\n') !== (photo.tags || []).join('\n');
+  const saveTags = async (e) => {
+    e.preventDefault();
+    if (!tagsChanged) return;
+    setTagsState({ status: 'pending' });
+    try {
+      await onTagsSave(photo.name, pendingTags);
+      setTags(pendingTags);
+      setTagInput('');
+      setTagsState({ status: 'success', message: 'Tags saved.' });
+    } catch (err) {
+      setTagsState({ status: 'error', message: err.message });
     }
   };
 
@@ -168,6 +191,35 @@ export default function Preview({
         </Button>
         <FieldStatus state={collectionState} />
       </Box>
+
+      {onTagsSave && (
+        <Box component="form" onSubmit={saveTags} noValidate>
+          <Autocomplete
+            multiple
+            freeSolo
+            filterSelectedOptions
+            options={allTags}
+            value={tags}
+            onChange={(_, value) => { setTags([...new Set(value.map((v) => v.trim()).filter(Boolean))]); setTagsState({ status: 'idle' }); }}
+            inputValue={tagInput}
+            onInputChange={(_, value, reason) => { if (reason !== 'reset') setTagInput(value); }}
+            disabled={tagsState.status === 'pending'}
+            renderInput={(params) => (
+              <TextField {...params} label="Tags" helperText="Press Enter after each tag." />
+            )}
+          />
+          <Button
+            type="submit"
+            variant="outlined"
+            sx={{ mt: 1 }}
+            disabled={!tagsChanged || tagsState.status === 'pending'}
+            startIcon={tagsState.status === 'pending' ? <CircularProgress size={16} color="inherit" /> : null}
+          >
+            Save tags
+          </Button>
+          <FieldStatus state={tagsState} />
+        </Box>
+      )}
     </Box>
   );
 

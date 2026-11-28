@@ -37,6 +37,8 @@ export default function LibraryToolbar({
   onFit,
   selectedCollections,
   onRemoveCollection,
+  selectedTags = [],
+  onRemoveTag,
   onClearFilters,
   activePreset,
   onExitPreset,
@@ -48,7 +50,7 @@ export default function LibraryToolbar({
   selectionMode,
   disabled,
 }) {
-  const filtered = selectedCollections.length > 0 || Boolean(activePreset) || Boolean(search.trim());
+  const filtered = selectedCollections.length > 0 || selectedTags.length > 0 || Boolean(activePreset) || Boolean(search.trim());
 
   let summary;
   if (totalCount === 0) summary = 'No photos yet';
@@ -59,6 +61,7 @@ export default function LibraryToolbar({
     else if (selectedCollections.length) {
       summary += ` in ${selectedCollections.map((c) => collectionLabel(c)).join(' or ')}`;
     }
+    if (!activePreset && selectedTags.length) summary += ` tagged ${selectedTags.map((tag) => `#${tag}`).join(' and ')}`;
     if (search.trim()) summary += ` matching “${search.trim()}”`;
   }
 
@@ -100,7 +103,7 @@ export default function LibraryToolbar({
           onClick={onOpenCollections}
           sx={{ '@media (min-width: 1024px)': { display: 'none' } }}
         >
-          Collections{selectedCollections.length ? ` (${selectedCollections.length})` : ''}
+          Filters{selectedCollections.length + selectedTags.length ? ` (${selectedCollections.length + selectedTags.length})` : ''}
         </Button>
         <TextField
           value={search}
@@ -109,7 +112,7 @@ export default function LibraryToolbar({
           size="small"
           sx={{ ...compactControl, flex: '1 1 200px', maxWidth: { sm: 360 } }}
           slotProps={{
-            htmlInput: { 'aria-label': 'Search photos by name or collection', type: 'search' },
+            htmlInput: { 'aria-label': 'Search photos by name, collection or tag', type: 'search' },
             input: {
               startAdornment: (
                 <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>
@@ -182,12 +185,20 @@ export default function LibraryToolbar({
               deleteIcon={<ClearIcon aria-label={`Remove filter ${collectionLabel(c)}`} />}
               sx={{ bgcolor: tokens.selected, border: `1px solid ${tokens.accent}`, maxWidth: 220 }}
             />
-          ))
+          )).concat(selectedTags.map((tag) => (
+            <Chip
+              key={`tag:${tag}`}
+              label={`#${tag}`}
+              onDelete={() => onRemoveTag(tag)}
+              deleteIcon={<ClearIcon aria-label={`Remove tag filter ${tag}`} />}
+              sx={{ bgcolor: tokens.selected, border: `1px solid ${tokens.accent}`, maxWidth: 220 }}
+            />
+          )))
         )}
         {activePreset && (
           <Button size="small" onClick={onExitPreset} sx={{ minHeight: 32 }}>Exit saved slideshow</Button>
         )}
-        {!activePreset && selectedCollections.length > 0 && (
+        {!activePreset && selectedCollections.length + selectedTags.length > 0 && (
           <Button size="small" onClick={onClearFilters} sx={{ minHeight: 32 }}>Clear filters</Button>
         )}
         {missingInPreset > 0 && (
