@@ -24,4 +24,8 @@ export const pairLink = (code) => `${window.location.origin}/screen?code=${code}
 export const castPhoto = (code, photo) =>
   apiJson(`/api/cast/${code}`, { method: 'POST', json: { photo }, fallback: 'We couldn’t reach the screen.' });
 
+/** Unpair: the screen goes back to showing its QR code. */
+export const disconnectScreen = (code) =>
+  apiJson(`/api/cast/${code}`, { method: 'DELETE', fallback: 'We couldn’t reach the screen.' });
+
 export const readScreen = (code) => apiJson(`/api/cast/${code}`);

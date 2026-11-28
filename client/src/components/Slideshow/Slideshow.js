@@ -16,12 +16,13 @@ import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import CastIcon from '@mui/icons-material/Cast';
 import CastConnectedIcon from '@mui/icons-material/CastConnected';
 import { thumbUrl } from '../Album/PhotoCard';
-import { castPhoto, pairedScreen } from '../Cast/cast';
+import { castPhoto, disconnectScreen, forgetScreen, pairedScreen } from '../Cast/cast';
 import { viewerTheme, tokens } from '../../theme';
 import useImageStatus from '../common/useImageStatus';
 import './Slideshow.css';
 
 const HIDE_AFTER_MS = 3000;
+const NOT_WATCHING = 'The screen isn’t responding. On the screen, open “Connect a screen” and scan its code again.';
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 const canFullscreen = typeof document !== 'undefined' && Boolean(document.fullscreenEnabled);
 
@@ -67,7 +68,7 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
   const dockRef = useRef(null);
   const hideTimer = useRef(null);
   const stripRef = useRef(null);
-  const [screen] = useState(pairedScreen);
+  const [screen, setScreen] = useState(pairedScreen);
   const [casting, setCasting] = useState(false);
   const [castNote, setCastNote] = useState('');
 
@@ -91,22 +92,35 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
     if (!casting || !photo) return;
     const next = count > 1 ? images[(index + 1) % count]?.url : null;
     castPhoto(screen, { url: photo.url, title: photo.title ?? photo.name ?? '', next })
-      .then(() => setCastNote(''), (err) => setCastNote(err.message));
+      // Older APIs answer 204 (null): treat that as fine.
+      .then((r) => setCastNote(r?.screenOnline === false ? NOT_WATCHING : ''), (err) => setCastNote(err.message));
   }, [casting, photo, images, index, count, screen]);
 
   // Clear the screen when casting stops or the slideshow closes.
   useEffect(() => {
     if (!casting) return undefined;
-    return () => { castPhoto(screen, null).catch(() => {}); };
+    // Skip once the phone forgot this screen: a late clear would re-pair it after a disconnect.
+    return () => { if (pairedScreen() === screen) castPhoto(screen, null).catch(() => {}); };
   }, [casting, screen]);
 
   const toggleCast = () => {
-    if (!screen) {
+    // Read it now, not at mount: the phone may have paired (again) since the slideshow opened.
+    const code = pairedScreen();
+    setScreen(code);
+    if (!code) {
       setCastNote('No screen connected. On the screen, open Albumio and tap “Connect a screen”, then scan its code.');
       return;
     }
     setCasting((c) => !c);
     setCastNote('');
+  };
+
+  const disconnect = () => {
+    forgetScreen();
+    disconnectScreen(screen).catch(() => {}); // the phone has forgotten it either way
+    setCasting(false);
+    setScreen(null);
+    setCastNote('Screen disconnected.');
   };
 
   // Keep the current thumbnail in view in the jump strip.
@@ -209,6 +223,11 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
             <Typography variant="body2" sx={{ color: tokens.viewerTextSecondary }} noWrap>
               {castNote || (casting ? `Playing on screen · ${scopeLabel}` : `Slideshow · ${scopeLabel}`)}
             </Typography>
+            {screen && (
+              <Button size="small" onClick={disconnect} sx={{ ml: 'auto', flexShrink: 0, color: tokens.viewerText }}>
+                Disconnect
+              </Button>
+            )}
           </div>
 
           <div className="slideshow__stage" key={index} aria-live={playing ? 'off' : 'polite'}>

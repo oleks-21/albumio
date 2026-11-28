@@ -31,3 +31,23 @@ test('without a paired screen, the cast button explains how to connect one', () 
   expect(screen.getByText(/No screen connected/)).toBeInTheDocument();
   expect(global.fetch).not.toHaveBeenCalled();
 });
+
+test('casting to a screen that isn’t checking in says so instead of claiming success', async () => {
+  localStorage.setItem('albumio.castScreen', 'AbCdEfGhIjKlMnOpQrStUv');
+  global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ screenOnline: false }) }));
+  render(<Slideshow images={images} onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Play on connected screen' }));
+  expect(await screen.findByText(/screen isn’t responding/)).toBeInTheDocument();
+});
+
+test('disconnect unpairs the screen without a late clear re-pairing it', async () => {
+  localStorage.setItem('albumio.castScreen', 'AbCdEfGhIjKlMnOpQrStUv');
+  render(<Slideshow images={images} onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Play on connected screen' }));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+  fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+  expect(await screen.findByText('Screen disconnected.')).toBeInTheDocument();
+  expect(global.fetch.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'DELETE']);
+  expect(localStorage.getItem('albumio.castScreen')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
+});
