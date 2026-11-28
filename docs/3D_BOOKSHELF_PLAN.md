@@ -177,3 +177,14 @@ Delivery follows the event-albums setup: `main` auto-deploys on Render, so serve
 - **Bundle size (measured):** the three.js + fiber chunk is about 250 KB gzipped, and Konva about 100 KB. Both are lazy: three.js loads only on `/shelf` with WebGL, Konva only when a page is edited. The main bundle is unaffected.
 - **React 19 compatibility:** `react-konva` is pinned to `~19.0.10` for React 19.1. Upgrading React to 19.3+ allows the newest `react-konva`. Check fiber v9's range before Phase 4.
 - **Data loss:** a page save failing keeps the editor open with its changes and an error message. Only a confirmed `PUT` closes the editor. Deleting a book is confirmed and permanent.
+
+## 7. Additions after launch (November 28, 2026)
+
+- **Page styling:** seven paper colors plus a custom color, and a background pattern (`pattern`: none, ruled, columns, grid — shown as "Squares" — or dots).
+- **Page numbers:** a book-wide `numbering` setting `{ enabled, position, format }`, edited in "Edit book". Positions: bottom center, bottom outer corner, top outer corner. Styles: `3`, `Page 3`, `— 3 —`. Pages 1, 3, 5… are right-hand pages, as in the 3D book.
+- **Drawing:** a Draw mode in the page editor that uses the photo editor's brush controls and stroke types, moved to `components/common/drawingTools.js` and `strokeTypes.js`. Strokes are stored as vectors in `page.strokes` (`type`, `color`, `size` in points on a 1000-unit page, `opacity`, flat `points` in page fractions). At most 300 strokes per page and 1000 points per stroke; longer strokes continue as a new stroke. The eraser is a stroke type that only erases drawing.
+- **Guides:** the photo editor's Off/Thirds/Grid/Center overlay, shared from `drawingTools.js`, shown over the page while editing and never saved.
+- **Photo borders:** `frame` on photo items: none, shadow, polaroid, tape, frame.
+- **Cursors:** a move cursor over items, a grabbing cursor while dragging, Konva's resize cursors on the handles, and a rotate cursor on the rotate handle. The handle's cursor is kept for the whole gesture.
+- **One renderer:** `drawPage.js` draws background, pattern, borders, notes, strokes and numbers onto a native 2D context. The 2D reader (now a canvas with a hidden text description), the 3D textures and the editor (through Konva `Shape`s) all use it.
+- **Server:** the new fields are optional with defaults, so older pages and clients stay valid.
