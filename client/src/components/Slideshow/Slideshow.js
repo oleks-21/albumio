@@ -69,6 +69,8 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
   const hideTimer = useRef(null);
   const stripRef = useRef(null);
   const [screen, setScreen] = useState(pairedScreen);
+  const playingRef = useRef(false);
+  playingRef.current = playing;
   const [casting, setCasting] = useState(false);
   const [castNote, setCastNote] = useState('');
 
@@ -143,7 +145,7 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
     hideTimer.current = setTimeout(() => {
       const active = document.activeElement;
       const keyboardFocusInDock = (dockRef.current?.contains(active) || stripRef.current?.contains(active)) && active.matches(':focus-visible');
-      if (!keyboardFocusInDock) setControlsVisible(false);
+      if (playingRef.current && !keyboardFocusInDock) setControlsVisible(false);
     }, HIDE_AFTER_MS);
   }, []);
 
@@ -234,79 +236,81 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
             <Slide photo={photo} onSkip={count > 1 ? () => go(1) : null} signed={signed} onImageRetry={onImageRetry} />
           </div>
 
-          {count > 1 && (
-            <div className="slideshow__strip" ref={stripRef} role="group" aria-label="Jump to photo">
-              {images.map((p, i) => (
-                <button
-                  key={p.id ?? p.name ?? i}
-                  type="button"
-                  aria-current={i === index ? 'true' : undefined}
-                  aria-label={`Photo ${i + 1}: ${p.title ?? p.name}`}
-                  className="slideshow__thumb"
-                  onClick={() => setIndex(i)}
-                >
-                  <img src={p.raw?.thumbUrl ?? thumbUrl(p.url)} alt="" loading="lazy" />
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="slideshow__dock" ref={dockRef} role="toolbar" aria-label="Slideshow controls">
-            <Tooltip title="Previous (←)">
-              <span>
-                <IconButton aria-label="Previous photo" onClick={() => go(-1)} disabled={count < 2}>
-                  <SkipPreviousRoundedIcon />
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Tooltip title={playing ? 'Pause (Space)' : 'Play (Space)'}>
-              <span>
-                <IconButton
-                  aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}
-                  onClick={() => setPlaying((p) => !p)}
-                  disabled={count < 2}
-                  className="slideshow__play"
-                >
-                  {playing ? <PauseRoundedIcon fontSize="large" /> : <PlayArrowRoundedIcon fontSize="large" />}
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Tooltip title="Next (→)">
-              <span>
-                <IconButton aria-label="Next photo" onClick={() => go(1)} disabled={count < 2}>
-                  <SkipNextRoundedIcon />
-                </IconButton>
-              </span>
-            </Tooltip>
-            <Typography variant="body2" sx={{ minWidth: 56, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }} aria-live="polite">
-              {index + 1} / {count}
-            </Typography>
-            <div className="slideshow__interval">
-              <Typography id="slideshow-interval-label" variant="body2" sx={{ whiteSpace: 'nowrap' }}>
-                Every {interval / 1000}s
-              </Typography>
-              <Slider
-                min={2000}
-                max={15000}
-                step={1000}
-                value={interval}
-                onChange={(_, val) => setIntervalMs(val)}
-                aria-labelledby="slideshow-interval-label"
-                getAriaValueText={(v) => `${v / 1000} seconds per photo`}
-                size="small"
-                sx={{ width: 120 }}
-              />
-            </div>
-            {canFullscreen && (
-              <Tooltip title={fullscreen ? 'Exit full screen' : 'Full screen'}>
-                <IconButton aria-label={fullscreen ? 'Exit full screen' : 'Enter full screen'} onClick={toggleFullscreen}>
-                  {fullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
-                </IconButton>
-              </Tooltip>
+          <div className="slideshow__bottom">
+            {count > 1 && (
+              <div className="slideshow__strip" ref={stripRef} role="group" aria-label="Jump to photo">
+                {images.map((p, i) => (
+                  <button
+                    key={p.id ?? p.name ?? i}
+                    type="button"
+                    aria-current={i === index ? 'true' : undefined}
+                    aria-label={`Photo ${i + 1}: ${p.title ?? p.name}`}
+                    className="slideshow__thumb"
+                    onClick={() => setIndex(i)}
+                  >
+                    <img src={p.raw?.thumbUrl ?? thumbUrl(p.url)} alt="" loading="lazy" />
+                  </button>
+                ))}
+              </div>
             )}
-            <Button onClick={onClose} startIcon={<CloseIcon />} sx={{ color: tokens.viewerText }}>
-              Close
-            </Button>
+
+            <div className="slideshow__dock" ref={dockRef} role="toolbar" aria-label="Slideshow controls">
+              <Tooltip title="Previous (←)">
+                <span>
+                  <IconButton aria-label="Previous photo" onClick={() => go(-1)} disabled={count < 2}>
+                    <SkipPreviousRoundedIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Tooltip title={playing ? 'Pause (Space)' : 'Play (Space)'}>
+                <span>
+                  <IconButton
+                    aria-label={playing ? 'Pause slideshow' : 'Play slideshow'}
+                    onClick={() => setPlaying((p) => !p)}
+                    disabled={count < 2}
+                    className="slideshow__play"
+                  >
+                    {playing ? <PauseRoundedIcon fontSize="large" /> : <PlayArrowRoundedIcon fontSize="large" />}
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Tooltip title="Next (→)">
+                <span>
+                  <IconButton aria-label="Next photo" onClick={() => go(1)} disabled={count < 2}>
+                    <SkipNextRoundedIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
+              <Typography variant="body2" sx={{ minWidth: 56, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }} aria-live="polite">
+                {index + 1} / {count}
+              </Typography>
+              <div className="slideshow__interval">
+                <Typography id="slideshow-interval-label" variant="body2" sx={{ whiteSpace: 'nowrap' }}>
+                  Every {interval / 1000}s
+                </Typography>
+                <Slider
+                  min={2000}
+                  max={15000}
+                  step={1000}
+                  value={interval}
+                  onChange={(_, val) => setIntervalMs(val)}
+                  aria-labelledby="slideshow-interval-label"
+                  getAriaValueText={(v) => `${v / 1000} seconds per photo`}
+                  size="small"
+                  sx={{ width: 120 }}
+                />
+              </div>
+              {canFullscreen && (
+                <Tooltip title={fullscreen ? 'Exit full screen' : 'Full screen'}>
+                  <IconButton aria-label={fullscreen ? 'Exit full screen' : 'Enter full screen'} onClick={toggleFullscreen}>
+                    {fullscreen ? <FullscreenExitIcon /> : <FullscreenIcon />}
+                  </IconButton>
+                </Tooltip>
+              )}
+              <Button onClick={onClose} startIcon={<CloseIcon />} sx={{ color: tokens.viewerText }}>
+                Close
+              </Button>
+            </div>
           </div>
         </div>
       </Dialog>
