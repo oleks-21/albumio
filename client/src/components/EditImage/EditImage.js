@@ -16,7 +16,6 @@ import {
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import BrokenImageOutlinedIcon from "@mui/icons-material/BrokenImageOutlined";
-import AutoFixOffIcon from "@mui/icons-material/AutoFixOff"; // 🩹 Eraser
 import UndoIcon from "@mui/icons-material/Undo";
 import RedoIcon from "@mui/icons-material/Redo";
 import CompareIcon from "@mui/icons-material/Compare";
@@ -32,18 +31,9 @@ import {
   DEFAULT_COLOR, colorMatrix, isIdentity, toSvgMatrix, applyMatrix, rectFromDrag, moveRect, fitRatio,
   usableCrop, dirtyRect, boxBlur, scaleRGB, blendMasked, spotFill, exportFile,
 } from './imageOps';
+import { STROKE_TYPES, GUIDES, Guides, GuidesToggle, BrushControls, toolLabelSx } from '../common/drawingTools';
 import './EditImage.css';
 
-/**
- * Brush stroke types. `dash` is a function of the current line width so the
- * pattern stays visible at any brush size. All are canvas-native settings.
- */
-const STROKE_TYPES = {
-  round:  { label: 'Round',  lineCap: 'round',  lineJoin: 'round', dash: () => [] },
-  square: { label: 'Square', lineCap: 'butt',   lineJoin: 'miter', dash: () => [] },
-  dashed: { label: 'Dashed', lineCap: 'butt',   lineJoin: 'round', dash: (w) => [w * 2, w * 1.5] },
-  dotted: { label: 'Dotted', lineCap: 'round',  lineJoin: 'round', dash: (w) => [0, w * 1.8] },
-};
 
 const TOUCH_MODES = {
   spot:    { label: 'Spot fix', hint: 'Set the brush a little bigger than the spot, then tap a blemish or speck of dust to blend it into its surroundings. Works best on small spots.' },
@@ -78,22 +68,11 @@ const RATIOS = [
   { key: '16:9', label: '16:9', value: 16 / 9 },
 ];
 
-// Guide line positions in % of the photo; overlays only, never saved.
-const GUIDES = { off: [], thirds: [100 / 3, 200 / 3], grid: [25, 50, 75], center: [50] };
 
 const INVERSE = { rotateLeft: 'rotateRight', rotateRight: 'rotateLeft', flipH: 'flipH', flipV: 'flipV' };
 const HISTORY_BYTES = 150 * 1024 * 1024;
 const CORS_MESSAGE = 'This photo is hosted without cross-origin permission, so it can’t be touched up or saved.';
 
-function Guides({ lines }) {
-  if (!lines.length) return null;
-  return (
-    <div className="editor__guides" aria-hidden="true">
-      {lines.map((p) => <span key={`v${p}`} className="editor__guide editor__guide--v" style={{ left: `${p}%` }} />)}
-      {lines.map((p) => <span key={`h${p}`} className="editor__guide editor__guide--h" style={{ top: `${p}%` }} />)}
-    </div>
-  );
-}
 
 export default function EditImage() {
   const location = useLocation();
@@ -676,7 +655,6 @@ export default function EditImage() {
   };
 
 
-  const toolLabelSx = { fontSize: '0.875rem', fontWeight: 600, color: tokens.text, mb: 0.5, display: 'block' };
 
   if (!imageUrl) {
     return (
@@ -884,22 +862,7 @@ export default function EditImage() {
         </div>
 
         <aside className="editor__panel" aria-label="Editing tools">
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, mb: 2 }}>
-            <Typography id="guides-label" component="span" sx={{ ...toolLabelSx, mb: 0 }}>Guides</Typography>
-            <ToggleButtonGroup
-              value={guides}
-              exclusive
-              onChange={(_, v) => { if (v) setGuides(v); }}
-              size="small"
-              aria-labelledby="guides-label"
-              sx={{ flex: 1, '& .MuiToggleButton-root': { flex: 1, textTransform: 'none', fontSize: '0.75rem', px: 0.5 } }}
-            >
-              <ToggleButton value="off">Off</ToggleButton>
-              <ToggleButton value="thirds">Thirds</ToggleButton>
-              <ToggleButton value="grid">Grid</ToggleButton>
-              <ToggleButton value="center">Center</ToggleButton>
-            </ToggleButtonGroup>
-          </Box>
+          <GuidesToggle value={guides} onChange={setGuides} sx={{ mb: 2 }} />
 
           <Tabs
             value={tab}
@@ -914,100 +877,57 @@ export default function EditImage() {
             <Tab value="color" icon={<ColorLensIcon fontSize="small" />} label="Color" />
           </Tabs>
 
-          {(tab === 'draw' || tab === 'touch') && (
+          {tab === 'draw' && (
+            <Box sx={{ mb: 2.5 }}>
+              <BrushControls
+                color={brushColor}
+                onColor={setBrushColor}
+                eraser={isEraser}
+                onEraser={setIsEraser}
+                size={thickness}
+                onSize={setThickness}
+                opacity={brushOpacity}
+                onOpacity={setBrushOpacity}
+                strokeType={strokeType}
+                onStrokeType={setStrokeType}
+              />
+            </Box>
+          )}
+
+          {tab === 'touch' && (
             <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5, mb: 2.5 }}>
-              {tab === 'draw' ? (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <Box>
-                    <Typography component="label" htmlFor="brushColor" sx={toolLabelSx}>Brush color</Typography>
-                    <input
-                      type="color"
-                      id="brushColor"
-                      value={brushColor}
-                      onChange={(e) => setBrushColor(e.target.value)}
-                      className="editor__color"
-                      disabled={isEraser}
-                    />
-                  </Box>
-                  <ToggleButton
-                    value="eraser"
-                    selected={isEraser}
-                    onChange={() => setIsEraser((prev) => !prev)}
-                    aria-label="Eraser"
-                    sx={{ ml: 'auto', textTransform: 'none', gap: 1, height: 44 }}
-                  >
-                    <AutoFixOffIcon fontSize="small" /> Eraser
-                  </ToggleButton>
-                </Box>
-              ) : (
-                <Box>
-                  <Typography id="touch-mode-label" component="span" sx={toolLabelSx}>Tool</Typography>
-                  <ToggleButtonGroup
-                    value={touchMode}
-                    exclusive
-                    onChange={(_, v) => { if (v) setTouchMode(v); }}
-                    size="small"
-                    fullWidth
-                    aria-labelledby="touch-mode-label"
-                  >
-                    {Object.entries(TOUCH_MODES).map(([key, cfg]) => (
-                      <ToggleButton key={key} value={key} sx={{ textTransform: "none", fontSize: "0.8125rem", px: 0.5 }}>
-                        {cfg.label}
-                      </ToggleButton>
-                    ))}
-                  </ToggleButtonGroup>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                    {TOUCH_MODES[touchMode].hint}
-                  </Typography>
-                </Box>
-              )}
+              <Box>
+                <Typography id="touch-mode-label" component="span" sx={toolLabelSx}>Tool</Typography>
+                <ToggleButtonGroup
+                  value={touchMode}
+                  exclusive
+                  onChange={(_, v) => { if (v) setTouchMode(v); }}
+                  size="small"
+                  fullWidth
+                  aria-labelledby="touch-mode-label"
+                >
+                  {Object.entries(TOUCH_MODES).map(([key, cfg]) => (
+                    <ToggleButton key={key} value={key} sx={{ textTransform: "none", fontSize: "0.8125rem", px: 0.5 }}>
+                      {cfg.label}
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                  {TOUCH_MODES[touchMode].hint}
+                </Typography>
+              </Box>
 
               <Box>
                 <Typography id="brush-size-label" component="span" sx={toolLabelSx}>Brush size: {thickness}px</Typography>
                 <Slider min={1} max={60} value={thickness} onChange={(_, v) => setThickness(v)} aria-labelledby="brush-size-label" />
               </Box>
 
-              {tab === 'touch' && touchMode !== 'spot' && (
+              {touchMode !== 'spot' && (
                 <Box>
                   <Typography id="strength-label" component="span" sx={toolLabelSx}>Strength: {touchStrength}%</Typography>
                   <Slider min={5} max={100} value={touchStrength} onChange={(_, v) => setTouchStrength(v)} aria-labelledby="strength-label" />
                 </Box>
               )}
-            </Box>
-          )}
-
-          {tab === 'draw' && (
-            <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
-              <Box>
-                <Typography id="brush-opacity-label" component="span" sx={toolLabelSx}>Opacity: {brushOpacity}%</Typography>
-                <Slider
-                  min={1}
-                  max={100}
-                  value={brushOpacity}
-                  onChange={(_, v) => setBrushOpacity(v)}
-                  disabled={isEraser}
-                  aria-labelledby="brush-opacity-label"
-                />
-              </Box>
-
-              <Box>
-                <Typography id="stroke-type-label" component="span" sx={toolLabelSx}>Stroke type</Typography>
-                <ToggleButtonGroup
-                  value={strokeType}
-                  exclusive
-                  onChange={(_, v) => { if (v) setStrokeType(v); }}
-                  size="small"
-                  fullWidth
-                  disabled={isEraser}
-                  aria-labelledby="stroke-type-label"
-                >
-                  {Object.entries(STROKE_TYPES).map(([key, cfg]) => (
-                    <ToggleButton key={key} value={key} sx={{ textTransform: "none", fontSize: "0.8125rem" }}>
-                      {cfg.label}
-                    </ToggleButton>
-                  ))}
-                </ToggleButtonGroup>
-              </Box>
             </Box>
           )}
 
