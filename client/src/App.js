@@ -22,6 +22,7 @@ const About = lazy(() => import('./components/About/About'));
 const EventAlbums = lazy(() => import('./components/Events/EventAlbums'));
 const EventAlbum = lazy(() => import('./components/Events/EventAlbum'));
 const GuestJoin = lazy(() => import('./components/Events/GuestJoin'));
+const Bookshelf = lazy(() => import('./components/Books/Bookshelf'));
 const NotFound = lazy(() => import('./components/NotFound/NotFound'));
 const Screen = lazy(() => import('./components/Cast/Screen'));
 
@@ -83,6 +84,14 @@ export default function App() {
               />
               {/* Hosts and guests share the album page; the server decides access. */}
               <Route path="/events/:albumId" element={<EventAlbum onOpenAuth={openAuth} />} />
+              <Route
+                path="/shelf/:bookId?"
+                element={
+                  <ProtectedRoute>
+                    <Bookshelf onOpenAuth={openAuth} />
+                  </ProtectedRoute>
+                }
+              />
               <Route path="/join" element={<GuestJoin />} />
               <Route path="/screen" element={<Screen />} />
               <Route path="*" element={<NotFound />} />

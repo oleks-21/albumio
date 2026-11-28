@@ -1,0 +1,92 @@
+import { render, screen, within, fireEvent } from '@testing-library/react';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import App from '../../App';
+import store, { login, logout } from '../../store/store';
+
+// Pretend the browser has WebGL, and stand in for the three.js scene (jsdom
+// can't draw it) with buttons that call its `onOpen` like a click would.
+jest.mock('./webgl', () => ({ hasWebGL: () => true, prefersReducedMotion: () => false }));
+jest.mock('./ShelfScene', () => ({ __esModule: true, default: ({ books, onOpen }) => (
+  <div data-testid="shelf-scene" aria-hidden="true">
+    {books.map((b) => <button key={b.id} type="button" onClick={() => onOpen(b.id)}>{`3D ${b.title.text}`}</button>)}
+  </div>
+) }));
+
+jest.mock('./BookScene', () => ({ __esModule: true, default: ({ current, onStep }) => (
+  <div data-testid="book-scene" aria-hidden="true" data-current={current}>
+    <button type="button" onClick={() => onStep(1)}>tap right</button>
+    <button type="button" onClick={() => onStep(-1)}>tap left</button>
+  </div>
+) }));
+
+const json = (body, status = 200) =>
+  Promise.resolve({ ok: status >= 200 && status < 300, status, headers: new Headers(), json: () => Promise.resolve(body) });
+const title = (text) => ({ text, font: 'Fraunces', size: 120, color: '#fbf6ee', bold: false, italic: false, align: 'center' });
+const book = (id, text, pages = 1) => ({
+  id, title: title(text), coverColor: '#8a4b2d', order: 0, createdAt: 1, updatedAt: 1, version: 1, pageCount: pages,
+  pages: Array.from({ length: pages }, (_, i) => ({ id: `${id}p${i}`, background: '#fbf6ee', items: [] })),
+});
+
+beforeAll(() => {
+  // eslint-disable-next-line no-undef
+  if (!global.Headers) global.Headers = class { get() { return null; } };
+});
+
+beforeEach(() => {
+  store.dispatch(login({ email: 'bea@example.com', token: 'albh_payload.signature', expiresAt: Date.now() + 3600000 }));
+  const books = [book('book1234', 'Summer', 3), book('book5678', 'Winter')];
+  global.fetch = jest.fn((url) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/api/features') return json({ books: true });
+    if (pathname === '/api/books') return json({ books });
+    if (pathname === '/api/books/book1234') return json({ book: books[0] });
+    if (pathname === '/api/my-images') return json([]);
+    return json({ name: 'Bea' });
+  });
+});
+
+afterEach(() => {
+  store.dispatch(logout());
+  jest.restoreAllMocks();
+});
+
+const renderShelf = () => render(
+  <Provider store={store}>
+    <MemoryRouter initialEntries={['/shelf']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <App />
+    </MemoryRouter>
+  </Provider>
+);
+
+test('shows the 3D shelf with the same books as accessible links', async () => {
+  renderShelf();
+  expect(await screen.findByTestId('shelf-scene')).toHaveAttribute('aria-hidden', 'true');
+  const list = screen.getByRole('list', { name: 'Your books' });
+  expect(within(list).getByRole('link', { name: 'Summer, 3 pages' })).toHaveAttribute('href', '/shelf/book1234');
+  expect(within(list).getByRole('link', { name: 'Winter, 1 page' })).toBeInTheDocument();
+});
+
+test('picking a book in the scene opens it', async () => {
+  renderShelf();
+  fireEvent.click(await screen.findByRole('button', { name: '3D Summer', hidden: true }));
+  expect(await screen.findByRole('heading', { name: 'Summer' })).toBeInTheDocument();
+  expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+});
+
+test('the open book is drawn in 3D and taps, buttons and keys move through it', async () => {
+  renderShelf();
+  fireEvent.click(await screen.findByRole('link', { name: 'Summer, 3 pages' }));
+  const scene = await screen.findByTestId('book-scene');
+  expect(screen.queryByRole('img', { name: /Page 1 of 3/ })).not.toBeInTheDocument();
+
+  fireEvent.click(within(scene).getByRole('button', { name: 'tap right', hidden: true }));
+  expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
+  expect(scene).toHaveAttribute('data-current', '1');
+  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  fireEvent.click(within(scene).getByRole('button', { name: 'tap right', hidden: true }));
+  expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
+  fireEvent.keyDown(window, { key: 'ArrowLeft' });
+  fireEvent.click(within(scene).getByRole('button', { name: 'tap left', hidden: true }));
+  expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+});

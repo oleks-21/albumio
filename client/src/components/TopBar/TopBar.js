@@ -29,6 +29,7 @@ import ColorModeToggle from '../common/ColorModeToggle';
 
 const LIBRARY_PATH = '/album_display';
 const EVENTS_PATH = '/events';
+const SHELF_PATH = '/shelf';
 
 // The current page wears the chartreuse "highlighter" pill.
 const navLinkSx = (active) => ({
@@ -49,6 +50,7 @@ export default function TopBar({ onOpenAuth }) {
   const email = useSelector(state => state.user.email);
   const isLoggedIn = useSelector(state => state.user.isLoggedIn);
   const eventAlbums = useSelector(state => state.user.features.eventAlbums);
+  const books = useSelector(state => state.user.features.books);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -75,8 +77,9 @@ export default function TopBar({ onOpenAuth }) {
   const displayName = name || email;
   const onLibrary = location.pathname === LIBRARY_PATH;
   const onEvents = location.pathname.startsWith(EVENTS_PATH);
+  const onShelf = location.pathname.startsWith(SHELF_PATH);
   // Workspace pages use the full window width; marketing pages are centered.
-  const wide = onLibrary || onEvents || location.pathname === '/edit';
+  const wide = onLibrary || onEvents || onShelf || location.pathname === '/edit';
   // Guests arriving from an invitation see no account or library navigation.
   const guestChrome = !isLoggedIn && (location.pathname === '/join' || onEvents);
 
@@ -99,13 +102,14 @@ export default function TopBar({ onOpenAuth }) {
         { label: 'Home', to: '/' },
         { label: 'My library', to: LIBRARY_PATH },
         ...(eventAlbums ? [{ label: 'Event albums', to: EVENTS_PATH }] : []),
+        ...(books ? [{ label: 'Photo books', to: SHELF_PATH }] : []),
         { label: 'About', to: '/about' },
       ]
     : [
         { label: 'How it works', to: { pathname: '/', hash: '#how-it-works' } },
         { label: 'About', to: '/about' },
       ];
-  const isActive = (to) => typeof to === 'string' && (location.pathname === to || (to === EVENTS_PATH && onEvents));
+  const isActive = (to) => typeof to === 'string' && (location.pathname === to || (to === EVENTS_PATH && onEvents) || (to === SHELF_PATH && onShelf));
 
   return (
     <>
@@ -185,7 +189,7 @@ export default function TopBar({ onOpenAuth }) {
             )}
             {guestChrome ? null : isLoggedIn ? (
               <>
-                {!onLibrary && !onEvents && (
+                {!onLibrary && !onEvents && !onShelf && (
                   <Button variant="contained" component={RouterLink} to={LIBRARY_PATH} sx={ctaSx}>
                     <Box component="span" sx={wideLabel}>Open library</Box>
                     <Box component="span" sx={narrowLabel}>Library</Box>

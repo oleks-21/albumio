@@ -34,7 +34,7 @@ const signedOut = { email: '', isLoggedIn: false, hostToken: '', hostTokenExpire
 
 const userSlice = createSlice({
   name: 'user',
-  initialState: { ...signedOut, ...loadAuth(), features: { eventAlbums: false } },
+  initialState: { ...signedOut, ...loadAuth(), features: { eventAlbums: false, books: false } },
   reducers: {
     /** payload: an email, or { email, token, expiresAt } from /api/login. */
     login: (state, action) => {
@@ -47,7 +47,7 @@ const userSlice = createSlice({
     },
     logout: (state) => ({ ...state, ...signedOut }),
     featuresLoaded: (state, action) => {
-      state.features = { eventAlbums: Boolean(action.payload?.eventAlbums) };
+      state.features = { eventAlbums: Boolean(action.payload?.eventAlbums), books: Boolean(action.payload?.books) };
     },
   },
 });
