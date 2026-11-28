@@ -7,7 +7,7 @@ import Typography from '@mui/material/Typography';
 import Link from '@mui/material/Link';
 import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
 import './MainPage.css';
-import { tokens, fonts } from '../../theme';
+import { tokens } from '../../theme';
 import SectionContainer from '../common/SectionContainer';
 import Reveal from '../common/Reveal';
 import BrandMark from '../common/BrandMark';
@@ -15,8 +15,17 @@ import { useResolvedScheme } from '../common/ColorModeToggle';
 
 const IMG = `${process.env.PUBLIC_URL}/images`;
 
-// White button on the turquoise-to-blue band, in both color schemes.
-const ctaButtonSx = { flexShrink: 0, bgcolor: '#FFFFFF', color: '#0E2A35', '&:hover': { bgcolor: '#EAF6FD' } };
+// Chartreuse button on the forest band, in both color schemes.
+const ctaButtonSx = { flexShrink: 0, bgcolor: tokens.highlight, color: tokens.onHighlight, '&:hover': { bgcolor: tokens.highlight, filter: 'brightness(1.07)' } };
+
+// The hero filmstrip: staggered heights, tallest in the middle.
+const FILMSTRIP = [
+  { src: 'beach-walk.jpg', alt: 'A parent carrying a small child along a sandy beach', w: 800, h: 533 },
+  { src: 'harbour-lane.jpg', alt: 'A narrow stone lane opening onto the sea', w: 800, h: 1200 },
+  { src: 'lake-canoe.jpg', alt: 'A person in a red jacket canoeing across a calm turquoise lake', w: 1600, h: 1067, main: true },
+  { src: 'fawn.jpg', alt: 'A young deer in a sunlit forest', w: 800, h: 1200 },
+  { src: 'blanket-pug.jpg', alt: 'A pug wrapped in a checked blanket on a forest path', w: 800, h: 533 },
+];
 
 const STEPS = [
   {
@@ -84,101 +93,96 @@ export default function MainPage({ onOpenAuth }) {
   return (
     <div className="home">
       {/* Hero */}
-      <Box component="section" aria-labelledby="home-title" sx={{ pt: { xs: 3, md: 8 }, pb: { xs: 7, md: 12 }, background: `linear-gradient(180deg, ${tokens.skySoft} 0%, ${tokens.page} 100%)` }}>
-        <SectionContainer>
-          <div className="home-hero">
-            <div className="home-hero__copy">
-              <Typography
-                component="p"
-                sx={{ color: tokens.accent, fontWeight: 600, fontSize: '0.875rem', letterSpacing: '0.08em', textTransform: 'uppercase', mb: { xs: 1.5, md: 2 } }}
-              >
-                Your personal photo gallery
-              </Typography>
-              <Typography
-                id="home-title"
-                variant="h1"
-                sx={{ fontSize: { xs: '2.25rem', sm: '2.75rem', md: '3.5rem' }, mb: { xs: 1.5, md: 2.5 } }}
-              >
-                Your photos. Beautifully together.
-              </Typography>
-              <Typography sx={{ color: tokens.textSecondary, fontSize: { xs: '1rem', md: '1.1875rem' }, maxWidth: 480, mb: { xs: 2.5, md: 4 } }}>
-                Organize your photos into collections, make a few edits, and enjoy them as a slideshow.
-              </Typography>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5 }}>
-                {primaryAction}
-                <Button variant="outlined" size="large" href="#how-it-works" endIcon={<ArrowDownwardIcon />}>
-                  See how it works
-                </Button>
-              </Box>
-            </div>
+      <section className="home-hero" aria-labelledby="home-title">
+        <SectionContainer sx={{ position: 'relative' }}>
+          {/* Decorative tilted prints either side of the headline (wide screens only) */}
+          <figure className="home-print home-print--left" aria-hidden="true">
+            <img src={`${IMG}/samples/jetty.jpg`} alt="" width={800} height={541} />
+          </figure>
+          <figure className="home-print home-print--right" aria-hidden="true">
+            <img src={`${IMG}/samples/valley.jpg`} alt="" width={1000} height={667} />
+          </figure>
 
-            <div className="home-hero__art">
-              <figure className="home-frame home-frame--main">
-                <img
-                  src={`${IMG}/samples/lake-canoe.jpg`}
-                  alt="A person in a red jacket canoeing across a calm turquoise lake"
-                  width={1600}
-                  height={1067}
-                  fetchPriority="high"
-                />
-              </figure>
-              <figure className="home-frame home-frame--small home-frame--a">
-                <img
-                  src={`${IMG}/samples/beach-walk.jpg`}
-                  alt="A parent carrying a small child along a sandy beach"
-                  width={800}
-                  height={533}
-                />
-              </figure>
-              <figure className="home-frame home-frame--small home-frame--b">
-                <img
-                  src={`${IMG}/samples/blanket-pug.jpg`}
-                  alt="A pug wrapped in a checked blanket on a forest path"
-                  width={800}
-                  height={533}
-                />
-              </figure>
-              <p className="home-hero__label" aria-hidden="true">
-                <span className="home-hero__label-dot" />
-                Lake weekend
-              </p>
-            </div>
+          <div className="home-hero__copy">
+            <p className="home-eyebrow">
+              <span className="home-eyebrow__dot" aria-hidden="true" />
+              Your personal photo gallery
+            </p>
+            <Typography
+              id="home-title"
+              variant="h1"
+              sx={{ fontSize: { xs: '2.5rem', sm: '3.5rem', md: '4.75rem' }, mb: { xs: 2, md: 3 } }}
+            >
+              Your photos.{' '}
+              <Box component="br" sx={{ display: { xs: 'none', sm: 'inline' } }} />
+              <em className="serif-em home-hero__em">Beautifully</em> together.
+            </Typography>
+            <Typography sx={{ color: tokens.textSecondary, fontSize: { xs: '1rem', md: '1.1875rem' }, maxWidth: 520, mx: 'auto', mb: { xs: 3, md: 4 } }}>
+              Organize your photos into collections, make a few edits, and enjoy them as a slideshow.
+            </Typography>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 1.5 }}>
+              {primaryAction}
+              <Button variant="outlined" size="large" href="#how-it-works" endIcon={<ArrowDownwardIcon />}>
+                See how it works
+              </Button>
+            </Box>
           </div>
         </SectionContainer>
-      </Box>
 
-      {/* Walkthrough */}
-      <Box
-        component="section"
-        id="how-it-works"
-        aria-labelledby="how-title"
-        sx={{ py: { xs: 7, md: 12 }, backgroundColor: tokens.surface, borderTop: `1px solid ${tokens.border}`, borderBottom: `1px solid ${tokens.border}` }}
-      >
+        <ul className="home-filmstrip" aria-label="Sample photos">
+          {FILMSTRIP.map((photo) => (
+            <li key={photo.src} className={`home-filmstrip__item${photo.main ? ' is-main' : ''}`}>
+              <img
+                src={`${IMG}/samples/${photo.src}`}
+                alt={photo.alt}
+                width={photo.w}
+                height={photo.h}
+                {...(photo.main ? { fetchPriority: 'high' } : {})}
+              />
+              {photo.main && (
+                <span className="home-filmstrip__label" aria-hidden="true">
+                  <span className="home-eyebrow__dot" />
+                  Lake weekend
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* Walkthrough as a bento grid */}
+      <Box component="section" id="how-it-works" aria-labelledby="how-title" sx={{ py: { xs: 7, md: 12 } }}>
         <SectionContainer>
-          <Reveal>
-            <Typography id="how-title" variant="h2" sx={{ fontSize: { xs: '1.875rem', md: '2.5rem' }, mb: 1.5 }}>
-              How Albumio works
-            </Typography>
-            <Typography sx={{ color: tokens.textSecondary, maxWidth: 560, mb: { xs: 4, md: 6 } }}>
-              Three steps from a folder of pictures to an evening of looking back.
-            </Typography>
-          </Reveal>
-          <ol className="home-steps">
+          <div className="home-bento">
+            <div className="home-bento__intro">
+              <Reveal>
+                <Typography id="how-title" variant="h2" component="h2" sx={{ fontSize: { xs: '2.25rem', md: '3rem' }, color: 'inherit', mb: 1.5 }}>
+                  How Albumio <em className="serif-em">works</em>
+                </Typography>
+                <Typography sx={{ color: 'inherit', opacity: 0.85 }}>
+                  Three steps from a folder of pictures to an evening of looking back.
+                </Typography>
+              </Reveal>
+            </div>
             {STEPS.map((step, i) => (
-              <li key={step.title} className="home-steps__item">
-                <Reveal delay={i * 100}>
-                  <div className="home-steps__shot">
-                    <img src={step.image(scheme)} alt={step.alt} width={1200} height={900} loading="lazy" />
+              <div key={step.title} className={`home-bento__step home-bento__step--${i + 1}`}>
+                <Reveal delay={i * 100} sx={{ height: '100%' }}>
+                  <div className="home-bento__card">
+                    <div className="home-bento__text">
+                      <span className="home-bento__num" aria-hidden="true">{i + 1}</span>
+                      <Typography variant="h3" component="h3" sx={{ fontSize: '1.25rem', mb: 0.75 }}>
+                        <span className="visually-hidden">Step {i + 1}: </span>{step.title}
+                      </Typography>
+                      <Typography sx={{ color: tokens.textSecondary }}>{step.text}</Typography>
+                    </div>
+                    <div className="home-bento__shot">
+                      <img src={step.image(scheme)} alt={step.alt} width={1200} height={900} loading="lazy" />
+                    </div>
                   </div>
-                  <Typography variant="h3" component="h3" sx={{ fontSize: '1.25rem', mt: 2.5, mb: 0.75, display: 'flex', alignItems: 'baseline', gap: 1 }}>
-                    <Box component="span" sx={{ fontFamily: fonts.serif, fontWeight: 400, color: tokens.accent }}>{i + 1}.</Box>
-                    {step.title}
-                  </Typography>
-                  <Typography sx={{ color: tokens.textSecondary }}>{step.text}</Typography>
                 </Reveal>
-              </li>
+              </div>
             ))}
-          </ol>
+          </div>
         </SectionContainer>
       </Box>
 
@@ -188,16 +192,17 @@ export default function MainPage({ onOpenAuth }) {
           <Reveal>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2, mb: { xs: 3, md: 5 } }}>
               <Box sx={{ maxWidth: 620 }}>
-                <Typography id="gallery-title" variant="h2" sx={{ fontSize: { xs: '1.875rem', md: '2.5rem' }, mb: 1.5 }}>
-                  Made for looking, not managing
+                <Typography id="gallery-title" variant="h2" sx={{ fontSize: { xs: '2.25rem', md: '3rem' }, mb: 1.5 }}>
+                  Made for <em className="serif-em">looking</em>, not managing
                 </Typography>
                 <Typography sx={{ color: tokens.textSecondary }}>
                   Photos fill the page and open large. When one needs a touch-up, draw on it, crop it, or adjust its color without leaving your library.
                 </Typography>
               </Box>
-              <Typography variant="body2" sx={{ color: tokens.textSecondary }}>
+              <p className="home-eyebrow">
+                <span className="home-eyebrow__dot" aria-hidden="true" />
                 Sample collection · Coast &amp; forest
-              </Typography>
+              </p>
             </Box>
           </Reveal>
           <div className="home-gallery">
@@ -213,29 +218,32 @@ export default function MainPage({ onOpenAuth }) {
       {SHOW_EVENT_ALBUMS && (
         <Box component="section" aria-labelledby="events-title" sx={{ pb: { xs: 7, md: 12 } }}>
           <SectionContainer>
-            <Reveal>
-              <Typography id="events-title" variant="h2" sx={{ fontSize: { xs: '1.875rem', md: '2.5rem' }, mb: 1.5 }}>
-                Every guest’s photos, in one album
-              </Typography>
-              <Typography sx={{ color: tokens.textSecondary, maxWidth: 620, mb: { xs: 3, md: 4 } }}>
-                For weddings, trips, reunions and parties: create a private event album and let everyone add what they captured.
-              </Typography>
-            </Reveal>
-            <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
-              {EVENT_POINTS.map((point) => (
-                <Box component="li" key={point.title} sx={{ p: 2.5, borderRadius: 3, border: `1px solid ${tokens.border}`, bgcolor: tokens.surface }}>
-                  <Typography variant="h3" sx={{ fontSize: '1.125rem', mb: 0.5 }}>{point.title}</Typography>
-                  <Typography sx={{ color: tokens.textSecondary }}>{point.text}</Typography>
-                </Box>
-              ))}
-            </Box>
-            <Box sx={{ mt: 3 }}>
-              {isLoggedIn ? (
-                <Button variant="outlined" size="large" component={RouterLink} to="/events">Create an event album</Button>
-              ) : (
-                <Button variant="outlined" size="large" onClick={() => onOpenAuth?.('register')}>Create an account to start</Button>
-              )}
-            </Box>
+            <div className="home-split">
+              <div className="home-split__lead">
+                <Typography id="events-title" variant="h2" sx={{ fontSize: { xs: '2.25rem', md: '3rem' }, color: 'inherit', mb: 1.5 }}>
+                  Every guest’s photos, in <em className="serif-em">one</em> album
+                </Typography>
+                <Typography sx={{ color: 'inherit', opacity: 0.8, mb: 3 }}>
+                  For weddings, trips, reunions and parties: create a private event album and let everyone add what they captured.
+                </Typography>
+                {isLoggedIn ? (
+                  <Button variant="contained" size="large" component={RouterLink} to="/events" sx={ctaButtonSx}>Create an event album</Button>
+                ) : (
+                  <Button variant="contained" size="large" onClick={() => onOpenAuth?.('register')} sx={ctaButtonSx}>Create an account to start</Button>
+                )}
+              </div>
+              <ol className="home-split__points">
+                {EVENT_POINTS.map((point, i) => (
+                  <li key={point.title}>
+                    <span className="home-split__num" aria-hidden="true">0{i + 1}</span>
+                    <div>
+                      <Typography variant="h3" sx={{ fontSize: '1.125rem', mb: 0.5, color: 'inherit' }}>{point.title}</Typography>
+                      <Typography sx={{ color: 'inherit', opacity: 0.8 }}>{point.text}</Typography>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
           </SectionContainer>
         </Box>
       )}
@@ -245,11 +253,11 @@ export default function MainPage({ onOpenAuth }) {
         <SectionContainer>
           <Box
             sx={{
-              background: `linear-gradient(120deg, ${tokens.bandStart} 0%, ${tokens.bandEnd} 100%)`,
-              color: '#FFFFFF',
-              borderRadius: 4,
+              background: `linear-gradient(160deg, ${tokens.bandStart} 0%, ${tokens.bandEnd} 100%)`,
+              color: tokens.viewerText,
+              borderRadius: '28px',
               px: { xs: 3, md: 8 },
-              py: { xs: 5, md: 7 },
+              py: { xs: 5, md: 8 },
               display: 'flex',
               flexDirection: { xs: 'column', md: 'row' },
               alignItems: { xs: 'flex-start', md: 'center' },
@@ -258,10 +266,12 @@ export default function MainPage({ onOpenAuth }) {
             }}
           >
             <Box>
-              <Typography id="cta-title" variant="h2" sx={{ fontSize: { xs: '1.75rem', md: '2.25rem' }, mb: 1 }}>
-                {isLoggedIn ? 'Your library is waiting.' : 'Start your gallery today.'}
+              <Typography id="cta-title" variant="h2" sx={{ fontSize: { xs: '2.25rem', md: '3.25rem' }, mb: 1 }}>
+                {isLoggedIn
+                  ? <>Your library is <em className="serif-em">waiting</em>.</>
+                  : <>Start your gallery <em className="serif-em">today</em>.</>}
               </Typography>
-              <Typography sx={{ color: 'rgba(255, 255, 255, 0.88)' }}>
+              <Typography sx={{ color: tokens.viewerTextSecondary }}>
                 {isLoggedIn
                   ? 'Pick up where you left off with your collections and saved slideshows.'
                   : 'Create an account, add a few photos, and play them back tonight.'}
