@@ -1,8 +1,10 @@
 import { createTheme } from '@mui/material/styles';
 
 /*
- * "Lagoon" palette: turquoise actions, light-blue accents and aqua-tinted
- * surfaces with deep-ink text in light mode; deep-water slate in dark mode.
+ * "Grove" palette, a cozy reading-room feel: burnt-sienna ink and actions on
+ * cream paper by day; a warm near-black study with cream type and
+ * warm amber actions by night. Apricot/amber is the shared "highlighter" for active
+ * states, and warm sand fills feature tiles.
  *
  * The raw values live in `palettes` (MUI needs real colors to derive hover and
  * contrast shades) and are mirrored as CSS custom properties in index.css,
@@ -12,46 +14,53 @@ import { createTheme } from '@mui/material/styles';
  */
 export const palettes = {
   light: {
-    page: '#F2FAFB',
-    surface: '#FFFFFF',
-    surfaceSubtle: '#E2F2F5',
-    text: '#0E2A35',
-    textSecondary: '#46646F',
-    accent: '#0A7782',
-    accentHover: '#075C65',
-    accentBright: '#22BFC4',
-    onAccent: '#FFFFFF',
-    sky: '#CFEAFB',
-    skySoft: '#EAF6FD',
-    selected: '#DCF2F3',
-    border: '#CBE1E7',
+    page: '#FAF1E6',
+    surface: '#FFFBF5',
+    surfaceSubtle: '#F4E5D3',
+    text: '#1F1D16',
+    textSecondary: '#5E5848',
+    accent: '#A65A28',
+    accentHover: '#8A4820',
+    onAccent: '#FBF6EA',
+    highlight: '#F9DEC0',
+    onHighlight: '#1F1D16',
+    sand: '#F3DABD',
+    onSand: '#2A2216',
+    sky: '#F6E3CE',
+    skySoft: '#FBF1E6',
+    selected: '#F7E4CE',
+    border: '#EBD9C4',
     destructive: '#B42318',
     warn: '#8A5A00',
   },
   dark: {
-    page: '#0A161C',
-    surface: '#10222A',
-    surfaceSubtle: '#183139',
-    text: '#E4F4F6',
-    textSecondary: '#9DBBC3',
-    accent: '#3ECFD3',
-    accentHover: '#76E0E3',
-    accentBright: '#3ECFD3',
-    onAccent: '#032429',
-    sky: '#123A52',
-    skySoft: '#0E2532',
-    selected: '#103B42',
-    border: '#24424C',
+    page: '#15130F',
+    surface: '#1D1B16',
+    surfaceSubtle: '#27241D',
+    text: '#F1EBDD',
+    textSecondary: '#ADA592',
+    accent: '#F0C08E',
+    accentHover: '#F5D2AE',
+    onAccent: '#24170B',
+    highlight: '#F0C08E',
+    onHighlight: '#24170B',
+    sand: '#E3CBA8',
+    onSand: '#1F1A10',
+    sky: '#3D2E1F',
+    skySoft: '#1A1812',
+    selected: '#43301F',
+    border: '#342F26',
     destructive: '#FF8A80',
     warn: '#F2C46B',
   },
   // Full-image surfaces (viewer, slideshow) are dark in both schemes.
   viewer: {
-    bg: '#081419',
-    surface: '#0F232B',
-    text: '#EAF7F8',
-    textSecondary: '#A6C2C9',
-    accent: '#5FD8DA',
+    bg: '#12110D',
+    surface: '#1D1B16',
+    text: '#F1EBDD',
+    textSecondary: '#ADA592',
+    accent: '#F0C08E',
+    accentHover: '#F5D2AE',
   },
 };
 
@@ -66,8 +75,11 @@ export const tokens = {
   textSecondary: v('text-secondary'),
   accent: v('accent'),
   accentHover: v('accent-hover'),
-  accentBright: v('accent-bright'),
   onAccent: v('on-accent'),
+  highlight: v('highlight'),
+  onHighlight: v('on-highlight'),
+  sand: v('sand'),
+  onSand: v('on-sand'),
   sky: v('sky'),
   skySoft: v('sky-soft'),
   selected: v('selected'),
@@ -83,11 +95,11 @@ export const tokens = {
   viewerTextSecondary: v('viewer-text-secondary'),
 };
 
-export const radius = { control: 8, card: 12, dialog: 16 };
+export const radius = { control: 10, card: 18, dialog: 24, pill: 999 };
 
 export const fonts = {
   sans: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
-  serif: 'Georgia, "Times New Roman", serif',
+  serif: '"Fraunces", Georgia, "Times New Roman", serif',
 };
 
 // Fixed header height per breakpoint; the spacer in App.js uses the same values.
@@ -99,8 +111,8 @@ const typography = {
   fontFamily: fonts.sans,
   body1: { fontSize: '1rem', lineHeight: 1.55 },
   body2: { fontSize: '0.875rem', lineHeight: 1.5 },
-  h1: { fontFamily: fonts.serif, fontWeight: 400, fontSize: '3.5rem', lineHeight: 1.08, letterSpacing: '-0.01em' },
-  h2: { fontFamily: fonts.serif, fontWeight: 400, fontSize: '2.25rem', lineHeight: 1.15 },
+  h1: { fontFamily: fonts.serif, fontWeight: 400, fontSize: '3.5rem', lineHeight: 1.05, letterSpacing: '-0.02em' },
+  h2: { fontFamily: fonts.serif, fontWeight: 400, fontSize: '2.5rem', lineHeight: 1.1, letterSpacing: '-0.015em' },
   h3: { fontWeight: 600, fontSize: '1.5rem', lineHeight: 1.3, letterSpacing: '-0.01em' },
   h4: { fontWeight: 600, fontSize: '1.375rem', lineHeight: 1.3, letterSpacing: '-0.01em' },
   h5: { fontWeight: 600, fontSize: '1.125rem', lineHeight: 1.4 },
@@ -114,12 +126,12 @@ const componentsFor = (ring) => ({
     defaultProps: { disableElevation: true },
     styleOverrides: {
       root: {
-        borderRadius: radius.control,
-        padding: '8px 16px',
+        borderRadius: radius.pill,
+        padding: '8px 18px',
         minHeight: 40,
         '&.Mui-focusVisible': ring,
       },
-      sizeLarge: { padding: '11px 22px', minHeight: 48, fontSize: '1rem' },
+      sizeLarge: { padding: '11px 26px', minHeight: 48, fontSize: '1rem' },
       sizeSmall: { minHeight: 32 },
     },
   },
@@ -130,7 +142,10 @@ const componentsFor = (ring) => ({
     styleOverrides: { paper: { borderRadius: radius.dialog, '&.MuiDialog-paperFullScreen': { borderRadius: 0 } } },
   },
   MuiChip: {
-    styleOverrides: { root: { fontWeight: 500 } },
+    styleOverrides: { root: { fontWeight: 500, borderRadius: radius.pill } },
+  },
+  MuiMenu: {
+    styleOverrides: { paper: { borderRadius: 14 } },
   },
   MuiTooltip: {
     styleOverrides: { tooltip: { fontSize: '0.8125rem' } },
@@ -174,7 +189,7 @@ const theme = createTheme({
           borderColor: tokens.border,
           color: tokens.text,
           backgroundColor: tokens.surface,
-          '&:hover': { borderColor: tokens.accent, backgroundColor: tokens.skySoft },
+          '&:hover': { borderColor: tokens.text, backgroundColor: tokens.surface },
         },
         containedPrimary: {
           '&:hover': { backgroundColor: tokens.accentHover },
@@ -207,11 +222,11 @@ export const viewerTheme = createTheme({
   typography,
   palette: {
     mode: 'dark',
-    primary: { main: palettes.viewer.accent, dark: '#3FC0C3', contrastText: palettes.viewer.bg },
+    primary: { main: palettes.viewer.accent, dark: palettes.viewer.accentHover, contrastText: palettes.viewer.bg },
     error: { main: '#F97066' },
     background: { default: palettes.viewer.bg, paper: palettes.viewer.surface },
     text: { primary: palettes.viewer.text, secondary: palettes.viewer.textSecondary },
-    divider: 'rgba(234, 247, 248, 0.14)',
+    divider: 'rgba(241, 235, 221, 0.14)',
   },
   components: componentsFor(focusRing(palettes.viewer.text)),
 });

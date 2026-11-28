@@ -28,13 +28,14 @@ import ColorModeToggle from '../common/ColorModeToggle';
 const LIBRARY_PATH = '/album_display';
 const EVENTS_PATH = '/events';
 
+// The current page wears the chartreuse "highlighter" pill.
 const navLinkSx = (active) => ({
-  color: active ? tokens.text : tokens.textSecondary,
+  color: active ? tokens.onHighlight : tokens.textSecondary,
+  backgroundColor: active ? tokens.highlight : 'transparent',
   fontWeight: active ? 600 : 500,
-  px: 1.5,
-  minHeight: 44,
-  borderRadius: 1,
-  '&:hover': { color: tokens.text, backgroundColor: tokens.surfaceSubtle },
+  px: 1.75,
+  minHeight: 40,
+  '&:hover': { color: active ? tokens.onHighlight : tokens.text, backgroundColor: active ? tokens.highlight : tokens.surfaceSubtle },
 });
 
 export default function TopBar({ onOpenAuth }) {
@@ -107,23 +108,31 @@ export default function TopBar({ onOpenAuth }) {
         color="inherit"
         component="header"
         sx={{
-          backgroundColor: tokens.headerBg,
-          backdropFilter: 'saturate(1.4) blur(8px)',
-          WebkitBackdropFilter: 'saturate(1.4) blur(8px)',
-          borderBottom: `1px solid ${tokens.border}`,
+          backgroundColor: 'transparent',
           color: tokens.text,
+          height: { xs: HEADER_HEIGHT.xs, md: HEADER_HEIGHT.md },
+          px: { xs: 1, sm: 1.5 },
+          justifyContent: 'center',
+          pointerEvents: 'none',
         }}
       >
+        {/* A floating capsule inside the fixed header band */}
         <Box
           sx={{
+            pointerEvents: 'auto',
             width: '100%',
-            maxWidth: wide ? 'none' : 1200 + 2 * 48,
+            maxWidth: wide ? 'none' : 1200 + 2 * 24,
             mx: 'auto',
-            px: wide ? 2 : { xs: 2, sm: 3, md: 6 },
-            height: { xs: HEADER_HEIGHT.xs, md: HEADER_HEIGHT.md },
+            pl: { xs: 1.5, md: 2.5 },
+            pr: { xs: 0.75, md: 1 },
+            height: { xs: HEADER_HEIGHT.xs - 12, md: HEADER_HEIGHT.md - 14 },
             display: 'flex',
             alignItems: 'center',
             gap: 2,
+            borderRadius: 999,
+            backgroundColor: tokens.headerBg,
+            border: `1px solid ${tokens.border}`,
+            boxShadow: '0 6px 24px rgba(var(--shadow-rgb), 0.08)',
           }}
         >
           <Box
@@ -136,7 +145,7 @@ export default function TopBar({ onOpenAuth }) {
           </Box>
 
           {/* Desktop page navigation */}
-          <Box component="nav" aria-label="Main" sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5, ml: 3 }}>
+          <Box component="nav" aria-label="Main" sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5, ml: 2 }}>
             {links.map((link) => (
               <Button
                 key={link.label}
@@ -169,7 +178,7 @@ export default function TopBar({ onOpenAuth }) {
                   aria-expanded={Boolean(accountAnchor)}
                   sx={{ display: { xs: 'none', md: 'inline-flex' }, color: tokens.text, gap: 1, px: 1, minHeight: 44 }}
                 >
-                  <Avatar sx={{ width: 32, height: 32, fontSize: 14, bgcolor: tokens.selected, color: tokens.accentHover }}>
+                  <Avatar sx={{ width: 32, height: 32, fontSize: 14, fontWeight: 600, bgcolor: tokens.sand, color: tokens.onSand }}>
                     {(displayName || '?').charAt(0).toUpperCase()}
                   </Avatar>
                   <Box component="span" sx={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 500 }}>

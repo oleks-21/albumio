@@ -4,72 +4,80 @@
 :root,
 [data-theme="light"] {
   color-scheme: light;
-  --color-page: #F2FAFB;
-  --color-surface: #FFFFFF;
-  --color-surface-subtle: #E2F2F5;
-  --color-text: #0E2A35;
-  --color-text-secondary: #46646F;
-  --color-accent: #0A7782;
-  --color-accent-hover: #075C65;
-  --color-accent-bright: #22BFC4;
-  --color-on-accent: #FFFFFF;
-  --color-sky: #CFEAFB;
-  --color-sky-soft: #EAF6FD;
-  --color-selected: #DCF2F3;
-  --color-border: #CBE1E7;
+  --color-page: #FAF1E6;
+  --color-surface: #FFFBF5;
+  --color-surface-subtle: #F4E5D3;
+  --color-text: #1F1D16;
+  --color-text-secondary: #5E5848;
+  --color-accent: #A65A28;
+  --color-accent-hover: #8A4820;
+  --color-on-accent: #FBF6EA;
+  --color-highlight: #F9DEC0;
+  --color-on-highlight: #1F1D16;
+  --color-sand: #F3DABD;
+  --color-on-sand: #2A2216;
+  --color-sky: #F6E3CE;
+  --color-sky-soft: #FBF1E6;
+  --color-selected: #F7E4CE;
+  --color-border: #EBD9C4;
   --color-destructive: #B42318;
   --color-warn: #8A5A00;
 
-  --color-header-bg: rgba(242, 250, 251, 0.92);
-  --color-overlay-control: rgba(255, 255, 255, 0.92);
-  --color-overlay-control-hover: #FFFFFF;
-  --color-shimmer: #F1F9FB;
-  --color-band-start: #0A7782;
-  --color-band-end: #1E6FA8;
-  --shadow-rgb: 14, 42, 53;
+  --color-header-bg: rgba(255, 251, 245, 0.94);
+  --color-overlay-control: rgba(255, 251, 245, 0.92);
+  --color-overlay-control-hover: #FFFBF5;
+  --color-shimmer: #F8EEE3;
+  /* Moss band: the deep block behind closing calls to action */
+  --color-band-start: #8A5230;
+  --color-band-end: #673C22;
+  --shadow-rgb: 44, 38, 24;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --color-page: #0A161C;
-  --color-surface: #10222A;
-  --color-surface-subtle: #183139;
-  --color-text: #E4F4F6;
-  --color-text-secondary: #9DBBC3;
-  --color-accent: #3ECFD3;
-  --color-accent-hover: #76E0E3;
-  --color-accent-bright: #3ECFD3;
-  --color-on-accent: #032429;
-  --color-sky: #123A52;
-  --color-sky-soft: #0E2532;
-  --color-selected: #103B42;
-  --color-border: #24424C;
+  --color-page: #15130F;
+  --color-surface: #1D1B16;
+  --color-surface-subtle: #27241D;
+  --color-text: #F1EBDD;
+  --color-text-secondary: #ADA592;
+  --color-accent: #F0C08E;
+  --color-accent-hover: #F5D2AE;
+  --color-on-accent: #24170B;
+  --color-highlight: #F0C08E;
+  --color-on-highlight: #24170B;
+  --color-sand: #E3CBA8;
+  --color-on-sand: #1F1A10;
+  --color-sky: #3D2E1F;
+  --color-sky-soft: #1A1812;
+  --color-selected: #43301F;
+  --color-border: #342F26;
   --color-destructive: #FF8A80;
   --color-warn: #F2C46B;
 
-  --color-header-bg: rgba(10, 22, 28, 0.9);
-  --color-overlay-control: rgba(16, 34, 42, 0.92);
-  --color-overlay-control-hover: #183139;
-  --color-shimmer: #1F3C46;
-  --color-band-start: #0D5B66;
-  --color-band-end: #173F66;
+  --color-header-bg: rgba(29, 27, 22, 0.94);
+  --color-overlay-control: rgba(29, 27, 22, 0.9);
+  --color-overlay-control-hover: #27241D;
+  --color-shimmer: #2C2921;
+  --color-band-start: #4E3322;
+  --color-band-end: #2E1F14;
   --shadow-rgb: 0, 0, 0;
 }
 
 /* Scheme-independent */
 :root {
-  --color-viewer-bg: #081419;
-  --color-viewer-surface: #0F232B;
-  --color-viewer-text: #EAF7F8;
-  --color-viewer-text-secondary: #A6C2C9;
-  --color-viewer-line: rgba(234, 247, 248, 0.12);
+  --color-viewer-bg: #12110D;
+  --color-viewer-surface: #1D1B16;
+  --color-viewer-text: #F1EBDD;
+  --color-viewer-text-secondary: #ADA592;
+  --color-viewer-accent: #F0C08E;
+  --color-viewer-line: rgba(241, 235, 221, 0.12);
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-serif: 'Fraunces', Georgia, 'Times New Roman', serif;
 
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-dialog: 16px;
+  --radius-control: 10px;
+  --radius-card: 18px;
+  --radius-dialog: 24px;
 
   --header-height: 64px;
 }
@@ -119,4 +127,10 @@ code {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Editorial accent: an italic word inside a serif heading. */
+.serif-em {
+  font-family: var(--font-serif);
+  font-style: italic;
 }

@@ -67,7 +67,7 @@ export default function LibraryToolbar({
       {/* Heading row */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
         <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
-          <Typography variant="h1" sx={{ fontFamily: 'inherit', fontWeight: 600, fontSize: { xs: '1.5rem', md: '1.75rem' }, lineHeight: 1.2 }} noWrap>
+          <Typography variant="h1" sx={{ fontFamily: 'inherit', fontWeight: 600, fontSize: { xs: '1.5rem', md: '1.75rem' }, lineHeight: 1.2, letterSpacing: '-0.01em' }} noWrap>
             {title}
           </Typography>
         </Box>

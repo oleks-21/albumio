@@ -51,7 +51,7 @@ export default function SavedSlideshowList({ presets, loading, error, activeName
                   aria-pressed={active}
                   sx={rowSx(active)}
                 >
-                  <SlideshowOutlinedIcon fontSize="small" sx={{ color: active ? tokens.accent : tokens.textSecondary }} />
+                  <SlideshowOutlinedIcon fontSize="small" sx={{ color: active ? 'inherit' : tokens.textSecondary }} />
                   <Box component="span" sx={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {name}
                   </Box>

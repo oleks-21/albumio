@@ -15,21 +15,21 @@ export const rowSx = (active) => ({
   minHeight: 40,
   px: 1.5,
   py: 0.75,
-  border: '1px solid',
-  borderColor: active ? tokens.accent : 'transparent',
-  borderRadius: 1,
-  backgroundColor: active ? tokens.selected : 'transparent',
-  color: tokens.text,
+  border: 0,
+  borderRadius: 999,
+  backgroundColor: active ? tokens.highlight : 'transparent',
+  color: active ? tokens.onHighlight : tokens.text,
   font: 'inherit',
   fontSize: '0.9375rem',
   fontWeight: active ? 600 : 500,
   textAlign: 'left',
   cursor: 'pointer',
-  '&:hover': { backgroundColor: active ? tokens.selected : tokens.surfaceSubtle },
+  '&:hover': { backgroundColor: active ? tokens.highlight : tokens.surfaceSubtle },
   '&:focus-visible': { outline: `2px solid ${tokens.accent}`, outlineOffset: 1 },
 });
 
-const countSx = { color: tokens.textSecondary, fontSize: '0.8125rem', fontVariantNumeric: 'tabular-nums' };
+// Inherits the row color so it stays legible on the apricot active pill.
+const countSx = { color: 'inherit', opacity: 0.72, fontSize: '0.8125rem', fontVariantNumeric: 'tabular-nums' };
 
 const UNFILED = '';
 
@@ -65,7 +65,7 @@ export default function CollectionDisplay({ collections, totalCount, selectedCol
         aria-pressed={allActive}
         sx={{ ...rowSx(allActive), width: '100%', mb: 1.5 }}
       >
-        <PhotoLibraryOutlinedIcon fontSize="small" sx={{ color: allActive ? tokens.accent : tokens.textSecondary }} />
+        <PhotoLibraryOutlinedIcon fontSize="small" sx={{ color: allActive ? 'inherit' : tokens.textSecondary }} />
         <Box component="span" sx={{ flex: 1 }}>All photos</Box>
         <Box component="span" sx={countSx}>{totalCount}</Box>
       </Box>
@@ -112,10 +112,10 @@ export default function CollectionDisplay({ collections, totalCount, selectedCol
                       flexShrink: 0,
                       display: 'grid',
                       placeItems: 'center',
-                      borderRadius: '4px',
-                      border: `1.5px solid ${checked ? tokens.accent : tokens.textSecondary}`,
-                      backgroundColor: checked ? tokens.accent : 'transparent',
-                      color: tokens.onAccent,
+                      borderRadius: '50%',
+                      border: `1.5px solid ${checked ? tokens.onHighlight : tokens.textSecondary}`,
+                      backgroundColor: checked ? tokens.onHighlight : 'transparent',
+                      color: tokens.highlight,
                     }}
                   >
                     {checked && <CheckIcon sx={{ fontSize: 14 }} />}

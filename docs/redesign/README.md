@@ -65,8 +65,10 @@ the first row starts at 256px from the top.
   as sibling elements.
 - **Delete.** Delete moved into the overflow menu and asks for confirmation,
   naming the photo.
-- **Image loading.** Images go loading → loaded or failed. A load that takes
-  longer than 20s counts as failed and shows a labeled placeholder with Retry.
+- **Image loading.** Images go loading → loaded or failed; a failed load shows
+  a labeled placeholder with Retry. There is no client timeout (it used to
+  abort slow and not-yet-requested lazy tiles), and grid tiles request a
+  640px ImageKit resize (`tr=w-640`) instead of the original.
   There are also explicit empty, error and no-results states.
 - **Saved slideshows** (presets in the API, payloads unchanged):
   - **Saving.** Grid selection mode is independent of filtering. A contextual

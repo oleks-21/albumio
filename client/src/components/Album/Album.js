@@ -338,7 +338,7 @@ export default function Album() {
               variant="contained"
               onClick={() => setSaveOpen(true)}
               disabled={selectedNames.length === 0}
-              sx={{ bgcolor: palettes.viewer.accent, color: palettes.viewer.bg, '&:hover': { bgcolor: '#8BE6E8' }, '&.Mui-disabled': { bgcolor: 'rgba(234, 247, 248, 0.2)', color: 'rgba(234, 247, 248, 0.55)' } }}
+              sx={{ bgcolor: palettes.viewer.accent, color: palettes.viewer.bg, '&:hover': { bgcolor: palettes.viewer.accentHover }, '&.Mui-disabled': { bgcolor: 'rgba(241, 235, 221, 0.2)', color: 'rgba(241, 235, 221, 0.55)' } }}
             >
               Save slideshow
             </Button>

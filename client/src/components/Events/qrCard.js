@@ -2,8 +2,8 @@ import QRCode from 'qrcode';
 
 // QR codes are generated in the browser. Invitation links are secrets and
 // must never be sent to a third-party QR service.
-const INK = '#0E2A35';
-const ACCENT = '#0A7782';
+const INK = '#1F1D16';
+const ACCENT = '#A65A28';
 
 export const qrDataUrl = (link) =>
   QRCode.toDataURL(link, { errorCorrectionLevel: 'M', margin: 2, width: 480, color: { dark: INK, light: '#FFFFFF' } });
@@ -52,7 +52,7 @@ export async function qrCardBlob({ link, title, dateLabel, canAdd }) {
   titleLines.forEach((l, i) => ctx.fillText(l, W / 2, 270 + i * 100));
   let y = 270 + titleLines.length * 100;
   if (dateLabel) {
-    ctx.fillStyle = '#46646F';
+    ctx.fillStyle = '#5E5848';
     ctx.font = '400 40px Inter, Helvetica, Arial, sans-serif';
     ctx.fillText(dateLabel, W / 2, y);
     y += 40;
@@ -66,7 +66,7 @@ export async function qrCardBlob({ link, title, dateLabel, canAdd }) {
   ctx.fillStyle = INK;
   ctx.font = '600 46px Inter, Helvetica, Arial, sans-serif';
   ctx.fillText(canAdd ? 'Scan with your phone camera to add photos' : 'Scan with your phone camera to view the album', W / 2, y);
-  ctx.fillStyle = '#46646F';
+  ctx.fillStyle = '#5E5848';
   ctx.font = '400 36px Inter, Helvetica, Arial, sans-serif';
   ctx.fillText('No app or account needed. Anyone with this code can join.', W / 2, y + 64);
 
