@@ -31,6 +31,8 @@ const book = (id, text, pages = 1) => ({
 beforeAll(() => {
   // eslint-disable-next-line no-undef
   if (!global.Headers) global.Headers = class { get() { return null; } };
+  // jsdom has no 2D canvas; pages draw nothing here (drawPage has its own tests).
+  HTMLCanvasElement.prototype.getContext = () => null;
 });
 
 beforeEach(() => {

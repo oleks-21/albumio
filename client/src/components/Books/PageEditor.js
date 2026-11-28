@@ -13,17 +13,39 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import FlipToFrontIcon from '@mui/icons-material/FlipToFront';
 import FlipToBackIcon from '@mui/icons-material/FlipToBack';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import BrushOutlinedIcon from '@mui/icons-material/BrushOutlined';
+import UndoIcon from '@mui/icons-material/Undo';
+import ToggleButton from '@mui/material/ToggleButton';
+import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
+import { BrushControls, Guides, GuidesToggle, GUIDES, toolLabelSx } from '../common/drawingTools';
 import KonvaPage from './KonvaPage';
 import TextStyleDialog from './TextStyleDialog';
 import PhotoPicker from './PhotoPicker';
 import ConfirmDialog from '../common/ConfirmDialog';
-import { MAX_ITEMS, PAGE_RATIO, clampItem, loadBookFonts, newItemId, placePhoto, restack } from './pageLayout';
+import { MAX_ITEMS, MAX_STROKES, PAGE_RATIO, clampItem, loadBookFonts, newItemId, placePhoto, restack } from './pageLayout';
 
 const PAPERS = [
   { value: '#fbf6ee', name: 'Cream' },
   { value: '#ffffff', name: 'White' },
   { value: '#efe4d3', name: 'Sand' },
+  { value: '#e3ecdf', name: 'Sage' },
+  { value: '#e4ebf2', name: 'Mist' },
+  { value: '#f4dfd8', name: 'Blush' },
   { value: '#2a2520', name: 'Charcoal' },
+];
+const PATTERNS = [
+  { value: 'none', name: 'Plain' },
+  { value: 'ruled', name: 'Lines' },
+  { value: 'columns', name: 'Columns' },
+  { value: 'grid', name: 'Squares' },
+  { value: 'dots', name: 'Dots' },
+];
+const FRAMES = [
+  { value: 'none', name: 'None' },
+  { value: 'shadow', name: 'Shadow' },
+  { value: 'polaroid', name: 'Polaroid' },
+  { value: 'tape', name: 'Tape' },
+  { value: 'frame', name: 'Frame' },
 ];
 const NEW_NOTE = { text: '', font: 'Caveat', size: 48, color: '#3b2a20', bold: false, italic: false, align: 'left' };
 const STYLE_KEYS = ['text', 'font', 'size', 'color', 'bold', 'italic', 'align'];
@@ -45,9 +67,18 @@ const itemLabel = (item) => (item.type === 'photo' ? `Photo: ${item.photo}` : `N
  * scale and rotate them. Nothing is saved until Save; `onSave` may throw, and
  * the editor stays open with the error.
  */
-export default function PageEditor({ page, pageNumber, images, photos, onSave, onClose }) {
+export default function PageEditor({ page, pageNumber, numbering, images, photos, onSave, onClose }) {
   const [items, setItems] = useState(page.items);
   const [background, setBackground] = useState(page.background);
+  const [pattern, setPattern] = useState(page.pattern || 'none');
+  const [strokes, setStrokes] = useState(page.strokes || []);
+  const [drawMode, setDrawMode] = useState(false);
+  const [brushColor, setBrushColor] = useState('#3b2a20');
+  const [eraser, setEraser] = useState(false);
+  const [brushSize, setBrushSize] = useState(6);
+  const [brushOpacity, setBrushOpacity] = useState(100);
+  const [strokeType, setStrokeType] = useState('round');
+  const [guides, setGuides] = useState('off');
   const [selectedId, setSelectedId] = useState(null);
   const [textEdit, setTextEdit] = useState(null); // { id | null, anchor, value, at }
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -60,8 +91,11 @@ export default function PageEditor({ page, pageNumber, images, photos, onSave, o
   const addTextButton = useRef(null);
 
   const dirty = useMemo(
-    () => background !== page.background || JSON.stringify(items) !== JSON.stringify(page.items),
-    [background, items, page],
+    () => background !== page.background
+      || pattern !== (page.pattern || 'none')
+      || JSON.stringify(items) !== JSON.stringify(page.items)
+      || JSON.stringify(strokes) !== JSON.stringify(page.strokes || []),
+    [background, pattern, items, strokes, page],
   );
   const selected = items.find((i) => i.id === selectedId) || null;
   const full = items.length >= MAX_ITEMS;
@@ -128,7 +162,7 @@ export default function PageEditor({ page, pageNumber, images, photos, onSave, o
     setSaving(true);
     setError('');
     try {
-      await onSave({ background, items: items.map(clampItem) });
+      await onSave({ background, pattern, items: items.map(clampItem), strokes });
       onClose();
     } catch (err) {
       setError(err.message);
@@ -138,7 +172,7 @@ export default function PageEditor({ page, pageNumber, images, photos, onSave, o
 
   const onKeyDown = (e) => {
     // Key events from the popovers bubble here through React portals; leave them alone.
-    if (!selected || textEdit || pickerOpen || confirmDiscard || e.target.closest('input, textarea')) return;
+    if (!selected || drawMode || textEdit || pickerOpen || confirmDiscard || e.target.closest('input, textarea')) return;
     const step = e.shiftKey ? 0.05 : 0.01;
     const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (moves[e.key]) {
@@ -174,21 +208,15 @@ export default function PageEditor({ page, pageNumber, images, photos, onSave, o
         <div className="page-editor__tools" role="toolbar" aria-label="Page tools">
           <Button startIcon={<AddPhotoAlternateOutlinedIcon />} onClick={() => setPickerOpen(true)} disabled={full}>Add photo</Button>
           <Button ref={addTextButton} startIcon={<TextFieldsIcon />} onClick={() => openNewNote(addTextButton.current)} disabled={full}>Add text</Button>
-          <div className="book-swatches book-swatches--small" role="radiogroup" aria-label="Paper color">
-            {PAPERS.map((p) => (
-              <button
-                key={p.value}
-                type="button"
-                role="radio"
-                aria-checked={background === p.value}
-                aria-label={p.name}
-                className="book-swatch"
-                style={{ backgroundColor: p.value }}
-                onClick={() => setBackground(p.value)}
-              />
-            ))}
-          </div>
-          {selected && (
+          <Button
+            startIcon={<BrushOutlinedIcon />}
+            variant={drawMode ? 'contained' : 'text'}
+            aria-pressed={drawMode}
+            onClick={() => { setDrawMode(!drawMode); setSelectedId(null); }}
+          >
+            Draw
+          </Button>
+          {selected && !drawMode && (
             <span className="page-editor__selection">
               {selected.type === 'text' && (
                 <Button startIcon={<EditOutlinedIcon />} onClick={(e) => openNoteEditor(selected.id, e.currentTarget)}>Edit text</Button>
@@ -206,6 +234,22 @@ export default function PageEditor({ page, pageNumber, images, photos, onSave, o
           )}
         </div>
 
+        {selected?.type === 'photo' && !drawMode && (
+          <div className="page-editor__tools" role="group" aria-label="Photo border">
+            <Typography id="frame-label" variant="body2" component="span" sx={{ fontWeight: 600 }}>Border</Typography>
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={selected.frame || 'none'}
+              onChange={(e, v) => v && change(selected.id, { frame: v })}
+              aria-labelledby="frame-label"
+              sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { textTransform: 'none', px: 1.5 } }}
+            >
+              {FRAMES.map((f) => <ToggleButton key={f.value} value={f.value}>{f.name}</ToggleButton>)}
+            </ToggleButtonGroup>
+          </div>
+        )}
+
         {error && <Alert severity="error" sx={{ mx: 2 }} onClose={() => setError('')}>{error}</Alert>}
         {full && <Alert severity="info" sx={{ mx: 2 }}>This page is full ({MAX_ITEMS} photos and notes).</Alert>}
 
@@ -214,22 +258,92 @@ export default function PageEditor({ page, pageNumber, images, photos, onSave, o
             {fontsReady && width > 0 ? (
               <div className="page-editor__paper" style={{ width }}>
                 <KonvaPage
-                  page={{ background, items }}
+                  page={{ background, pattern, items, strokes }}
                   width={width}
                   photos={photos}
+                  numbering={numbering}
+                  index={pageNumber - 1}
                   editable
+                  drawMode={drawMode}
+                  brush={{ type: eraser ? 'eraser' : strokeType, color: brushColor, size: brushSize, opacity: brushOpacity / 100 }}
+                  onStroke={(stroke) => setStrokes((prev) => (prev.length >= MAX_STROKES ? prev : [...prev, stroke]))}
                   selectedId={selectedId}
                   onSelect={setSelectedId}
                   onChange={change}
                   onEditText={(id) => openNoteEditor(id)}
                   onPageDoubleTap={({ x, y, top, left }) => !full && openNewNote({ top, left }, { x, y })}
                 />
+                <Guides lines={GUIDES[guides]} />
               </div>
             ) : (
               <CircularProgress aria-label="Loading editor" />
             )}
           </div>
           <aside className="page-editor__items">
+            <GuidesToggle value={guides} onChange={setGuides} />
+            <div>
+              <Typography id="paper-label" component="span" sx={toolLabelSx}>Paper</Typography>
+              <div className="book-swatches book-swatches--small" role="radiogroup" aria-labelledby="paper-label">
+                {PAPERS.map((p) => (
+                  <button
+                    key={p.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={background === p.value}
+                    aria-label={p.name}
+                    className="book-swatch"
+                    style={{ backgroundColor: p.value }}
+                    onClick={() => setBackground(p.value)}
+                  />
+                ))}
+                <input
+                  type="color"
+                  aria-label="Custom paper color"
+                  className="book-swatch book-swatch--custom"
+                  value={background}
+                  onChange={(e) => setBackground(e.target.value)}
+                />
+              </div>
+            </div>
+            <div>
+              <Typography id="pattern-label" component="span" sx={toolLabelSx}>Pattern</Typography>
+              <ToggleButtonGroup
+                size="small"
+                exclusive
+                value={pattern}
+                onChange={(e, v) => v && setPattern(v)}
+                aria-labelledby="pattern-label"
+                sx={{ flexWrap: 'wrap', '& .MuiToggleButton-root': { textTransform: 'none', px: 1.25 } }}
+              >
+                {PATTERNS.map((p) => <ToggleButton key={p.value} value={p.value}>{p.name}</ToggleButton>)}
+              </ToggleButtonGroup>
+            </div>
+
+            {drawMode && (
+              <section aria-labelledby="draw-label" className="page-editor__draw">
+                <Typography id="draw-label" variant="subtitle2" component="h2">Draw</Typography>
+                <BrushControls
+                  color={brushColor}
+                  onColor={setBrushColor}
+                  eraser={eraser}
+                  onEraser={setEraser}
+                  size={brushSize}
+                  onSize={setBrushSize}
+                  sizeRange={[1, 60]}
+                  sizeLabel={(n) => `${n}`}
+                  opacity={brushOpacity}
+                  onOpacity={setBrushOpacity}
+                  strokeType={strokeType}
+                  onStrokeType={setStrokeType}
+                />
+                <div className="page-editor__draw-actions">
+                  <Button startIcon={<UndoIcon />} onClick={() => setStrokes((prev) => prev.slice(0, -1))} disabled={!strokes.length}>Undo stroke</Button>
+                  <Button color="error" onClick={() => setStrokes([])} disabled={!strokes.length}>Clear drawing</Button>
+                </div>
+                {strokes.length >= MAX_STROKES && <Alert severity="info">This page has the most strokes it can hold ({MAX_STROKES}).</Alert>}
+              </section>
+            )}
+
             <Typography id="page-items-label" variant="subtitle2" component="h2">On this page</Typography>
             {items.length === 0 ? (
               <Typography variant="body2" color="text.secondary">Add a photo or some text. Double-tap the page to write right where you tap.</Typography>

@@ -10,19 +10,36 @@ import Stack from '@mui/material/Stack';
 import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 import FormatColorTextIcon from '@mui/icons-material/FormatColorText';
+import FormControlLabel from '@mui/material/FormControlLabel';
+import Switch from '@mui/material/Switch';
+import MenuItem from '@mui/material/MenuItem';
 import { COVER_COLORS, titleColorFor } from './bookApi';
 import { BookCover } from './BookArt';
 import TextStyleDialog from './TextStyleDialog';
 
+const DEFAULT_NUMBERING = { enabled: false, position: 'bottom-center', format: 'number' };
+const POSITIONS = [
+  { value: 'bottom-center', label: 'Bottom, centered' },
+  { value: 'bottom-outside', label: 'Bottom, outer corner' },
+  { value: 'top-outside', label: 'Top, outer corner' },
+];
+const FORMATS = [
+  { value: 'number', label: '3' },
+  { value: 'page', label: 'Page 3' },
+  { value: 'dashes', label: '— 3 —' },
+];
+
 const NEW_TITLE = { text: '', font: 'Fraunces', size: 120, color: titleColorFor(COVER_COLORS[0].value), bold: false, italic: false, align: 'center' };
 
 /**
- * Create a book, or change an existing book's title, title style and cover
- * color. `onSave({ title, coverColor })` may throw; its message is shown here.
+ * Create a book, or change an existing book's title, title style, cover
+ * color and page numbers. `onSave({ title, coverColor, numbering })` may
+ * throw; its message is shown here.
  */
 export default function BookDialog({ open, book, onClose, onSave }) {
   const [title, setTitle] = useState(NEW_TITLE);
   const [coverColor, setCoverColor] = useState(COVER_COLORS[0].value);
+  const [numbering, setNumbering] = useState(DEFAULT_NUMBERING);
   const [styling, setStyling] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -32,6 +49,7 @@ export default function BookDialog({ open, book, onClose, onSave }) {
     if (!open) return;
     setTitle(book?.title || NEW_TITLE);
     setCoverColor(book?.coverColor || COVER_COLORS[0].value);
+    setNumbering(book?.numbering || DEFAULT_NUMBERING);
     setError('');
   }, [open, book]);
 
@@ -51,7 +69,7 @@ export default function BookDialog({ open, book, onClose, onSave }) {
     setPending(true);
     setError('');
     try {
-      await onSave({ title: { ...title, text }, coverColor });
+      await onSave({ title: { ...title, text }, coverColor, numbering });
     } catch (err) {
       setError(err.message);
     } finally {
@@ -68,7 +86,7 @@ export default function BookDialog({ open, book, onClose, onSave }) {
       aria-labelledby="book-dialog-title"
       slotProps={{ paper: { component: 'form', onSubmit: submit, noValidate: true } }}
     >
-      <DialogTitle id="book-dialog-title">{book ? 'Edit cover' : 'New book'}</DialogTitle>
+      <DialogTitle id="book-dialog-title">{book ? 'Edit book' : 'New book'}</DialogTitle>
       <DialogContent>
         <Stack spacing={2.5} sx={{ pt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
@@ -105,6 +123,22 @@ export default function BookDialog({ open, book, onClose, onSave }) {
             </div>
           </div>
           <BookCover book={{ title: { ...title, text: title.text.trim() || 'Your title' }, coverColor }} className="book-cover--preview" />
+          <div>
+            <FormControlLabel
+              control={<Switch checked={numbering.enabled} onChange={(e) => setNumbering((n) => ({ ...n, enabled: e.target.checked }))} />}
+              label="Page numbers"
+            />
+            {numbering.enabled && (
+              <Stack direction="row" spacing={1.5} sx={{ mt: 1.5 }}>
+                <TextField select size="small" label="Position" value={numbering.position} onChange={(e) => setNumbering((n) => ({ ...n, position: e.target.value }))} sx={{ flex: 3 }}>
+                  {POSITIONS.map((p) => <MenuItem key={p.value} value={p.value}>{p.label}</MenuItem>)}
+                </TextField>
+                <TextField select size="small" label="Style" value={numbering.format} onChange={(e) => setNumbering((n) => ({ ...n, format: e.target.value }))} sx={{ flex: 2 }}>
+                  {FORMATS.map((f) => <MenuItem key={f.value} value={f.value}>{f.label}</MenuItem>)}
+                </TextField>
+              </Stack>
+            )}
+          </div>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>

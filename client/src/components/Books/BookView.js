@@ -23,6 +23,8 @@ import { hasWebGL, prefersReducedMotion } from './webgl';
 import SceneBoundary from './SceneBoundary';
 import { useResolvedScheme } from '../common/ColorModeToggle';
 
+const isEmpty = (page) => page.items.length === 0 && !page.strokes?.length;
+
 // The canvas editor (and Konva) loads only when a page is edited.
 const PageEditor = lazy(() => import('./PageEditor'));
 // The 3D book (three.js) loads only where WebGL works; elsewhere the 2D page shows.
@@ -92,7 +94,7 @@ export default function BookView({ bookId, onOpenAuth }) {
       <div className="book-bar">
         <Button component={RouterLink} to="/shelf" startIcon={<ArrowBackIcon />}>Your books</Button>
         <div className="book-bar__actions">
-          <Button startIcon={<EditOutlinedIcon />} onClick={() => setDialog('cover')}>Edit cover</Button>
+          <Button startIcon={<EditOutlinedIcon />} onClick={() => setDialog('cover')}>Edit book</Button>
           <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setDialog('deleteBook')}>Delete book</Button>
         </div>
       </div>
@@ -122,10 +124,16 @@ export default function BookView({ bookId, onOpenAuth }) {
             </SceneBoundary>
           ) : (
             <div className="book-reader__page">
-              <PageView page={page} photos={photos} label={`Page ${current + 1} of ${count}${page.items.length ? '' : ', empty'}`} />
+              <PageView
+                page={page}
+                photos={photos}
+                numbering={book.numbering}
+                index={current}
+                label={`Page ${current + 1} of ${count}${isEmpty(page) ? ', empty' : ''}`}
+              />
             </div>
           )}
-          {page.items.length === 0 && (
+          {isEmpty(page) && (
             <Typography variant="body2" color="text.secondary">This page is empty. Choose Edit page to add photos and notes.</Typography>
           )}
           <div className="book-reader__nav">
@@ -163,6 +171,7 @@ export default function BookView({ bookId, onOpenAuth }) {
           <PageEditor
             page={editing.page}
             pageNumber={editing.number}
+            numbering={book.numbering}
             images={images}
             photos={photos}
             onSave={(content) => savePage(editing.page.id, content)}

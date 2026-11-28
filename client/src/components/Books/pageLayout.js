@@ -8,6 +8,7 @@
 /** Page height ÷ width (A-series paper). */
 export const PAGE_RATIO = 1.414;
 export const MAX_ITEMS = 30;
+export const MAX_STROKES = 300;
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 const round = (v) => Math.round(v * 10000) / 10000;

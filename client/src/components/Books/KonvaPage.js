@@ -1,39 +1,44 @@
-import { useEffect, useRef, useState } from 'react';
-import { Stage, Layer, Rect, Group, Image as KImage, Text, Transformer } from 'react-konva';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Stage, Layer, Group, Shape, Text, Transformer } from 'react-konva';
 import { thumbUrl } from '../Album/PhotoCard';
-import { PAGE_RATIO, coverCrop, fontStack } from './pageLayout';
+import { PAGE_RATIO, fontStack } from './pageLayout';
+import { drawBackground, drawPageNumber, drawPhoto, drawStrokes, loadImage } from './drawPage';
 
-/** Load an image for canvas use. CORS-enabled, so the canvas can later become a texture. */
+// A circular-arrow cursor for the rotate handle (crosshair where SVG cursors aren't supported).
+const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8" fill="none" stroke="white" stroke-width="4"/><path d="M12 4a8 8 0 1 0 8 8" fill="none" stroke="black" stroke-width="2"/><path d="M16 1l4 4-5 2z" fill="black" stroke="white" stroke-width="1"/></svg>',
+)}") 12 12, crosshair`;
+const MIN_STEP = 0.0015; // skip pointer moves smaller than this (page fractions)
+const MAX_POINTS = 2000; // numbers per stroke, as the server allows
+const NO_STROKES = [];
+
+const round = (v) => Math.round(v * 10000) / 10000;
+const native = (context) => context._context;
+
+/** A library photo loaded for the canvas (CORS-enabled, so pages can also become textures). */
 function useCanvasImage(url) {
-  const [state, setState] = useState({ image: null, failed: false });
+  const [image, setImage] = useState(null);
   useEffect(() => {
-    if (!url) {
-      setState({ image: null, failed: true });
-      return undefined;
-    }
     let live = true;
-    const img = new window.Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => live && setState({ image: img, failed: false });
-    img.onerror = () => live && setState({ image: null, failed: true });
-    img.src = thumbUrl(url);
+    setImage(null);
+    loadImage(url ? thumbUrl(url) : null).then((img) => live && setImage(img));
     return () => { live = false; };
   }, [url]);
-  return state;
+  return image;
 }
 
 function PhotoItem({ item, url, W, H, common }) {
-  const { image, failed } = useCanvasImage(url);
+  const image = useCanvasImage(url);
   const w = item.w * W;
   const h = item.h * H;
   return (
     <Group {...common}>
-      {image
-        ? <KImage image={image} width={w} height={h} crop={coverCrop(image.naturalWidth, image.naturalHeight, w, h)} />
-        : <Rect width={w} height={h} fill="#efe4d3" />}
-      {failed && (
-        <Text text="Photo removed" width={w} height={h} align="center" verticalAlign="middle" fontSize={Math.max(10, W * 0.025)} fill="#5e5848" listening={false} />
-      )}
+      <Shape
+        width={w}
+        height={h}
+        sceneFunc={(context) => drawPhoto(native(context), item, w, h, image, W)}
+        hitFunc={(context, shape) => { context.beginPath(); context.rect(0, 0, w, h); context.closePath(); context.fillStrokeShape(shape); }}
+      />
     </Group>
   );
 }
@@ -41,36 +46,88 @@ function PhotoItem({ item, url, W, H, common }) {
 const fontStyle = (t) => [t.italic && 'italic', t.bold && 'bold'].filter(Boolean).join(' ') || 'normal';
 
 /**
- * A page drawn on a canvas with Konva, following pageLayout.js. Read-only by
- * default; with `editable`, items can be selected, dragged, scaled and
- * rotated, and changes come back as fractions of the page through `onChange`.
+ * A page drawn on a canvas with Konva, through the shared drawPage.js
+ * functions. Read-only by default; with `editable`, items can be selected,
+ * dragged, scaled and rotated (changes come back through `onChange` as page
+ * fractions), and with `drawMode` the pointer draws strokes (`onStroke`)
+ * with `brush` instead. Drawing sits above photos and notes.
  */
 export default function KonvaPage({
-  page, width, photos, editable = false, selectedId = null,
-  onSelect, onChange, onEditText, onPageDoubleTap, stageRef,
+  page, width, photos, numbering, index = 0, editable = false, selectedId = null, drawMode = false, brush,
+  onSelect, onChange, onEditText, onPageDoubleTap, onStroke, stageRef,
 }) {
   const W = width;
   const H = width * PAGE_RATIO;
   const transformer = useRef(null);
   const localStage = useRef(null);
   const stage = stageRef || localStage;
+  const cursorLock = useRef(null);
+  const [draft, setDraft] = useState(null);
   const selected = page.items.find((i) => i.id === selectedId);
+  const strokes = page.strokes || NO_STROKES;
+  const interactive = editable && !drawMode;
 
   useEffect(() => {
     const tr = transformer.current;
     if (!tr?.nodes) return;
-    const node = selectedId ? stage.current?.findOne(`#${selectedId}`) : null;
+    const node = selectedId && interactive ? stage.current?.findOne(`#${selectedId}`) : null;
     tr.nodes(node ? [node] : []);
     tr.getLayer()?.batchDraw();
-  }, [selectedId, page.items, stage]);
+  }, [selectedId, page.items, stage, interactive]);
+
+  const setCursor = (cursor) => {
+    const el = stage.current?.container?.();
+    if (el) el.style.cursor = cursorLock.current || cursor;
+  };
+  useEffect(() => { setCursor(drawMode ? 'crosshair' : ''); }, [drawMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The drawing layer is its own canvas so the eraser only removes strokes.
+  const drawing = useMemo(() => {
+    const all = draft ? [...strokes, draft] : strokes;
+    if (!all.length || typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(W);
+    canvas.height = Math.ceil(H);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    drawStrokes(ctx, all, W, H);
+    return canvas;
+  }, [strokes, draft, W, H]);
 
   const isPaper = (e) => e.target === e.target.getStage() || e.target.name() === 'paper';
+  const pointer = () => {
+    const pos = stage.current.getPointerPosition();
+    return pos ? [round(pos.x / W), round(pos.y / H)] : null;
+  };
+
+  const startStroke = () => {
+    const p = pointer();
+    if (p) setDraft({ type: brush.type, color: brush.color, size: brush.size, opacity: brush.opacity, points: p });
+  };
+  const extendStroke = () => {
+    if (!draft) return;
+    const p = pointer();
+    if (!p) return;
+    const pts = draft.points;
+    if (Math.hypot(p[0] - pts[pts.length - 2], p[1] - pts[pts.length - 1]) < MIN_STEP) return;
+    if (pts.length + 2 > MAX_POINTS) {
+      // Long strokes continue as a new stroke from the last point.
+      onStroke?.(draft);
+      setDraft({ ...draft, points: [pts[pts.length - 2], pts[pts.length - 1], ...p] });
+      return;
+    }
+    setDraft({ ...draft, points: [...pts, ...p] });
+  };
+  const endStroke = () => {
+    if (draft) onStroke?.(draft);
+    setDraft(null);
+  };
 
   const pageTap = (e) => {
-    if (editable && isPaper(e)) onSelect?.(null);
+    if (interactive && isPaper(e)) onSelect?.(null);
   };
   const pageDoubleTap = (e) => {
-    if (!editable || !isPaper(e)) return;
+    if (!interactive || !isPaper(e)) return;
     const pos = e.target.getStage().getPointerPosition();
     const box = e.target.getStage().container().getBoundingClientRect();
     onPageDoubleTap?.({ x: pos.x / W, y: pos.y / H, top: box.top + pos.y, left: box.left + pos.x });
@@ -85,20 +142,34 @@ export default function KonvaPage({
       onTouchStart={pageTap}
       onDblClick={pageDoubleTap}
       onDblTap={pageDoubleTap}
+      onPointerDown={drawMode ? startStroke : undefined}
+      onPointerMove={drawMode ? extendStroke : undefined}
+      onPointerUp={drawMode ? endStroke : undefined}
+      onPointerLeave={drawMode ? endStroke : undefined}
     >
       <Layer>
-        <Rect name="paper" width={W} height={H} fill={page.background} />
+        <Shape
+          name="paper"
+          sceneFunc={(context) => drawBackground(native(context), page, W, H)}
+          hitFunc={(context, shape) => { context.beginPath(); context.rect(0, 0, W, H); context.closePath(); context.fillStrokeShape(shape); }}
+        />
         {page.items.map((item) => {
           const common = {
             id: item.id,
             x: item.x * W,
             y: item.y * H,
             rotation: item.rotation,
-            draggable: editable,
-            listening: editable,
+            draggable: interactive,
+            listening: interactive,
             onMouseDown: () => onSelect?.(item.id),
             onTouchStart: () => onSelect?.(item.id),
-            onDragEnd: (e) => onChange?.(item.id, { x: e.target.x() / W, y: e.target.y() / H }),
+            onMouseEnter: () => setCursor('move'),
+            onMouseLeave: () => setCursor(''),
+            onDragStart: () => setCursor('grabbing'),
+            onDragEnd: (e) => {
+              setCursor('move');
+              onChange?.(item.id, { x: e.target.x() / W, y: e.target.y() / H });
+            },
             onTransformEnd: (e) => {
               const node = e.target;
               const changes = { x: node.x() / W, y: node.y() / H, rotation: node.rotation() };
@@ -136,7 +207,7 @@ export default function KonvaPage({
             />
           );
         })}
-        {editable && (
+        {interactive && (
           <Transformer
             ref={transformer}
             keepRatio={selected?.type === 'photo'}
@@ -144,13 +215,30 @@ export default function KonvaPage({
               ? ['middle-left', 'middle-right']
               : ['top-left', 'top-right', 'bottom-left', 'bottom-right']}
             rotationSnaps={[0, 90, 180, 270]}
+            rotateAnchorCursor={ROTATE_CURSOR}
             anchorSize={16}
             anchorCornerRadius={8}
             borderStroke="#a65a28"
             anchorStroke="#a65a28"
             boundBoxFunc={(oldBox, newBox) => (newBox.width < 12 || newBox.height < 12 ? oldBox : newBox)}
+            // Keep the handle's cursor (resize or rotate) for the whole gesture, even off the handle.
+            onTransformStart={() => {
+              const anchor = transformer.current?.getActiveAnchor?.();
+              const el = stage.current?.container?.();
+              cursorLock.current = anchor === 'rotater' ? ROTATE_CURSOR : el?.style.cursor || 'move';
+              setCursor('');
+            }}
+            onTransform={() => setCursor('')}
+            onTransformEnd={() => {
+              cursorLock.current = null;
+              setCursor('move');
+            }}
           />
         )}
+      </Layer>
+      <Layer listening={false}>
+        {drawing && <Shape sceneFunc={(context) => native(context).drawImage(drawing, 0, 0, W, H)} />}
+        {numbering?.enabled && <Shape sceneFunc={(context) => drawPageNumber(native(context), numbering, index, page.background, W, H)} />}
       </Layer>
     </Stage>
   );

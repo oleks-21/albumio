@@ -143,11 +143,12 @@ function Rig({ turned, leafCount, group }) {
  * Builds and caches page textures for pages near the open spread, and
  * disposes the rest. Keys include the page content, so edited pages redraw.
  */
-function usePageTextures(pages, near, photos, width) {
+function usePageTextures(pages, near, photos, width, numbering) {
   const cache = useRef(new Map());
   const mounted = useRef(true);
   const [, setVersion] = useState(0);
-  const keyOf = (page) => `${page.id}:${JSON.stringify(page)}:${page.items.map((i) => photos.get(i.photo) || '').join('|')}`;
+  // Keyed on content, position (for its number) and numbering, so any change redraws it.
+  const keyOf = (page) => `${pages.indexOf(page)}:${JSON.stringify(page)}:${JSON.stringify(numbering)}:${page.items.map((i) => photos.get(i.photo) || '').join('|')}`;
 
   useEffect(() => {
     const wanted = new Map([...near].map((i) => [keyOf(pages[i]), pages[i]]));
@@ -168,13 +169,14 @@ function usePageTextures(pages, near, photos, width) {
         // Skip pages that left the window (or the book closed) while loading.
         if (!mounted.current || cache.current.get(key) !== entry) return;
         const images = new Map(loaded.filter(([, img]) => img));
-        entry.texture = canvasTexture((ctx, w) => drawPage(ctx, page, w, images), width);
+        const index = pages.indexOf(page);
+        entry.texture = canvasTexture((ctx, w) => drawPage(ctx, page, w, images, { numbering, index }), width);
         setVersion((v) => v + 1);
       });
     }
     // keyOf is derived from pages/photos, which are listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pages, near, photos, width]);
+  }, [pages, near, photos, width, numbering]);
 
   useEffect(() => {
     mounted.current = true;
@@ -202,7 +204,7 @@ export default function BookScene({ book, current, photos, onStep, reducedMotion
   const turned = Math.min(leaves.length - 1, turnedFor(current));
   const near = useMemo(() => pagesNear(leaves, turned), [leaves, turned]);
   const [width] = useState(() => (window.innerWidth < 700 ? 768 : 1024));
-  const pageTexture = usePageTextures(pages, near, photos, width);
+  const pageTexture = usePageTextures(pages, near, photos, width, book.numbering);
   const geometry = useMemo(() => leafGeometry(), []);
   const group = useRef(null);
   const wrap = useRef(null);

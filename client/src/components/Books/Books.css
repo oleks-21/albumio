@@ -128,28 +128,7 @@
   container-type: inline-size;
 }
 
-.book-page__photo,
-.book-page__note {
-  position: absolute;
-  /* Items pivot on their top-left corner, as in the canvas editor. */
-  transform-origin: top left;
-}
-
-.book-page__photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-.book-page__missing {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  width: 100%;
-  height: 100%;
-  font-size: 0.75rem;
-  color: #5e5848;
-  background: #efe4d3;
-}
-
-.book-page__note { white-space: pre-wrap; line-height: 1.25; overflow-wrap: anywhere; }
+.book-page canvas { display: block; width: 100%; height: 100%; }
 
 /* Smaller swatches inside toolbars and the text popup */
 .book-swatches--small { gap: 6px; align-items: center; }
@@ -272,3 +251,9 @@
   justify-content: center;
   background: color-mix(in srgb, var(--color-page) 70%, transparent);
 }
+
+/* Page editor: guides sit over the paper; drawing tools in the side panel */
+.page-editor__paper { position: relative; }
+.page-editor__draw { display: flex; flex-direction: column; gap: 12px; padding: 12px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); }
+.page-editor__draw-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.page-editor__items { gap: 16px; }

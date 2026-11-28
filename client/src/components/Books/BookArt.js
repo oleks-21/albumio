@@ -1,6 +1,8 @@
-import BrokenImageOutlinedIcon from '@mui/icons-material/BrokenImageOutlined';
+import { useEffect, useRef, useState } from 'react';
+import { visuallyHidden } from '@mui/utils';
 import { thumbUrl } from '../Album/PhotoCard';
-import { fontStack } from './pageLayout';
+import { PAGE_RATIO, fontStack, loadBookFonts } from './pageLayout';
+import { drawPage, loadImage } from './drawPage';
 
 /** CSS for a stored text style. Sizes are points on a 1000-unit-wide page, so they scale with the container. */
 export const textStyle = (t) => ({
@@ -21,33 +23,58 @@ export function BookCover({ book, className = '' }) {
   );
 }
 
+/** What's on a page, in stacking order, for screen readers. */
+export const describePage = (page) => page.items
+  .map((item) => (item.type === 'photo' ? `Photo: ${item.photo}` : `Note: ${item.text}`))
+  .concat(page.strokes?.length ? ['Drawing'] : [])
+  .join('. ');
+
 /**
- * One page drawn in the DOM, following the geometry rules in pageLayout.js
- * (the editor draws the same page on a canvas). `photos` maps library photo
- * names to URLs.
+ * One page drawn on a canvas with the shared renderer (drawPage.js), the
+ * same one the editor and the 3D book use. `photos` maps library photo names
+ * to URLs. The canvas has a label and a text description of its contents.
  */
-export function PageView({ page, photos, label }) {
+export function PageView({ page, photos, label, numbering, index = 0 }) {
+  const box = useRef(null);
+  const canvas = useRef(null);
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const fit = () => setWidth(el.clientWidth || 400);
+    fit();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(fit);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const c = canvas.current;
+    const ctx = c?.getContext?.('2d');
+    if (!ctx || !width) return undefined;
+    let live = true;
+    const scale = window.devicePixelRatio || 1;
+    const photoItems = page.items.filter((i) => i.type === 'photo');
+    Promise.all([
+      loadBookFonts(),
+      ...photoItems.map((i) => loadImage(thumbUrl(photos.get(i.photo))).then((img) => [i.photo, img])),
+    ]).then(([, ...loaded]) => {
+      if (!live) return;
+      c.width = Math.round(width * scale);
+      c.height = Math.round(width * PAGE_RATIO * scale);
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      drawPage(ctx, page, width, new Map(loaded.filter(([, img]) => img)), { numbering, index });
+    });
+    return () => { live = false; };
+  }, [page, photos, width, numbering, index]);
+
+  const description = describePage(page);
   return (
-    <div className="book-page" style={{ backgroundColor: page.background }} role="img" aria-label={label}>
-      {page.items.map((item) => {
-        const box = {
-          left: `${item.x * 100}%`,
-          top: `${item.y * 100}%`,
-          width: `${item.w * 100}%`,
-          transform: item.rotation ? `rotate(${item.rotation}deg)` : undefined,
-        };
-        if (item.type === 'text') {
-          return <span key={item.id} className="book-page__note" style={{ ...box, ...textStyle(item) }}>{item.text}</span>;
-        }
-        const url = photos.get(item.photo);
-        return (
-          <span key={item.id} className="book-page__photo" style={{ ...box, height: `${item.h * 100}%` }}>
-            {url
-              ? <img src={thumbUrl(url)} alt="" loading="lazy" />
-              : <span className="book-page__missing"><BrokenImageOutlinedIcon fontSize="small" />Photo removed</span>}
-          </span>
-        );
-      })}
+    <div className="book-page" ref={box}>
+      <canvas ref={canvas} role="img" aria-label={label} aria-describedby={description ? `page-desc-${page.id}` : undefined} />
+      {description && <span id={`page-desc-${page.id}`} style={visuallyHidden}>{description}</span>}
     </div>
   );
 }

@@ -13,7 +13,7 @@ jest.mock('react-konva', () => {
   const none = () => null;
   return {
     Stage: ({ children }) => createElement('div', { 'data-testid': 'konva-stage' }, children),
-    Layer: pass, Group: pass, Rect: none, Image: none, Text: none, Transformer: none,
+    Layer: pass, Group: pass, Rect: none, Image: none, Text: none, Shape: none, Transformer: none,
   };
 });
 
@@ -59,6 +59,8 @@ const renderAt = (path) => render(
 beforeAll(() => {
   // eslint-disable-next-line no-undef
   if (!global.Headers) global.Headers = class { get() { return null; } };
+  // jsdom has no 2D canvas; pages draw nothing here (drawPage has its own tests).
+  HTMLCanvasElement.prototype.getContext = () => null;
   // Photos "load" as 800×600 so placement uses their shape.
   window.Image = class {
     constructor() { this.naturalWidth = 800; this.naturalHeight = 600; }
@@ -137,9 +139,8 @@ describe('signed-in host', () => {
     renderAt('/shelf/book1234');
 
     const first = await screen.findByRole('img', { name: 'Page 1 of 1' });
-    expect(within(first).getByText('Swim at noon')).toBeInTheDocument();
-    expect(within(first).getByText('Photo removed')).toBeInTheDocument();
-    await waitFor(() => expect(first.querySelector('img')).toHaveAttribute('src', 'https://img.test/lake.jpg'));
+    // The page is a canvas; screen readers get its contents as a description.
+    expect(first).toHaveAccessibleDescription('Photo: lake.jpg. Photo: gone.jpg. Note: Swim at noon');
     expect(screen.getByRole('button', { name: 'Delete page' })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Add page after' }));
@@ -191,8 +192,8 @@ describe('signed-in host', () => {
       'GET /api/books': () => json({ books: [] }),
     });
     renderAt('/shelf/book1234');
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit cover' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit cover' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit book' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit book' });
     fireEvent.change(within(dialog).getByLabelText(/Title/), { target: { value: 'Summer 2026' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('heading', { name: 'Summer 2026' })).toBeInTheDocument();
@@ -253,7 +254,7 @@ describe('signed-in host', () => {
         type: 'text', text: 'Swim at noon\nthen lunch', font: 'Kalam', bold: true, italic: false, align: 'center', color: '#2f4858', x: 0.1, y: 0.45, rotation: 0,
       });
       expect(put.body.items[0].id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
-      expect(await screen.findByText(/Swim at noon/)).toBeInTheDocument();
+      expect(await screen.findByRole('img', { name: 'Page 1 of 1' })).toHaveAccessibleDescription('Note: Swim at noon\nthen lunch');
     });
 
     test('places, nudges, restacks and removes photos', async () => {
@@ -290,6 +291,40 @@ describe('signed-in host', () => {
       expect(photo.x).toBeCloseTo(placed.x + 0.01, 3);
       expect(photo.y).toBeCloseTo(placed.y + 0.05, 3);
       expect(photo.h).toBeCloseTo((0.5 * 0.75) / 1.414, 3);
+    });
+
+    test('styles the paper, borders a photo, shows guides and opens the drawing tools', async () => {
+      const editor = await openEditor();
+      fireEvent.click(within(editor).getByRole('radio', { name: 'Mist' }));
+      fireEvent.click(within(editor).getByRole('button', { name: 'Lines' }));
+      expect(document.querySelector('.guides')).toBeNull();
+      fireEvent.click(within(within(editor).getByRole('group', { name: 'Guides' })).getByRole('button', { name: 'Grid' }));
+      expect(within(editor).getByRole('button', { name: 'Squares' })).toBeInTheDocument();
+      expect(document.querySelectorAll('.guide')).toHaveLength(6);
+
+      fireEvent.click(within(editor).getByRole('button', { name: 'Add photo' }));
+      fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add a photo' })).getByRole('button', { name: 'lake.jpg' }));
+      await within(editor).findByRole('button', { name: 'Photo: lake.jpg' });
+      const border = within(editor).getByRole('group', { name: 'Photo border' });
+      fireEvent.click(within(border).getByRole('button', { name: 'Tape' }));
+      expect(within(border).getByRole('button', { name: 'Tape' })).toHaveAttribute('aria-pressed', 'true');
+
+      const draw = within(editor).getByRole('button', { name: 'Draw' });
+      fireEvent.click(draw);
+      expect(draw).toHaveAttribute('aria-pressed', 'true');
+      const tools = within(editor).getByRole('region', { name: 'Draw' });
+      expect(within(tools).getByLabelText('Brush color')).toBeInTheDocument();
+      expect(within(tools).getByRole('button', { name: 'Eraser' })).toBeInTheDocument();
+      expect(within(tools).getByRole('button', { name: 'Dotted' })).toBeInTheDocument();
+      expect(within(tools).getByRole('button', { name: 'Undo stroke' })).toBeDisabled();
+      // Arranging is paused while drawing.
+      expect(within(editor).queryByRole('group', { name: 'Photo border' })).not.toBeInTheDocument();
+
+      fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+      const { body } = calls.find((c) => c.method === 'PUT');
+      expect(body).toMatchObject({ background: '#e4ebf2', pattern: 'ruled', strokes: [] });
+      expect(body.items[0]).toMatchObject({ type: 'photo', frame: 'tape' });
     });
 
     test('edits and deletes an existing note', async () => {
@@ -366,6 +401,24 @@ describe('signed-in host', () => {
     expect(await screen.findByText('This page is empty. Choose Edit page to add photos and notes.')).toBeInTheDocument();
   });
 
+  test('turns on page numbers for the book', async () => {
+    let book = makeBook();
+    const calls = mockApi({
+      'GET /api/books/book1234': () => json({ book }),
+      'PATCH /api/books/book1234': (body) => { book = { ...book, ...body, version: book.version + 1 }; return json({ book }); },
+    });
+    renderAt('/shelf/book1234');
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit book' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit book' });
+    expect(within(dialog).queryByRole('combobox', { name: 'Position' })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Page numbers' }));
+    await chooseOption(dialog, 'Position', 'Bottom, outer corner');
+    await chooseOption(dialog, 'Style', 'Page 3');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
+    expect(calls.find((c) => c.method === 'PATCH').body.numbering).toEqual({ enabled: true, position: 'bottom-outside', format: 'page' });
+  });
+
   test('styles the cover title with the text popup', async () => {
     let book = makeBook();
     const calls = mockApi({
@@ -373,8 +426,8 @@ describe('signed-in host', () => {
       'PATCH /api/books/book1234': (body) => { book = { ...book, ...body, version: book.version + 1 }; return json({ book }); },
     });
     renderAt('/shelf/book1234');
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit cover' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Edit cover' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit book' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit book' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Style' }));
     const popup = await screen.findByRole('dialog', { name: 'Title style' });
     await chooseOption(popup, 'Font', 'Lora');
