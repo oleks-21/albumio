@@ -18,6 +18,8 @@ import MenuItem from '@mui/material/MenuItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import LogoutIcon from '@mui/icons-material/Logout';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import CastIcon from '@mui/icons-material/Cast';
+import Tooltip from '@mui/material/Tooltip';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/store';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
@@ -164,6 +166,18 @@ export default function TopBar({ onOpenAuth }) {
           {/* Actions */}
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <ColorModeToggle sx={{ display: guestChrome ? 'inline-flex' : { xs: 'none', md: 'inline-flex' } }} />
+            {!guestChrome && (
+              <Tooltip title="Connect a screen">
+                <IconButton
+                  component={RouterLink}
+                  to="/screen"
+                  aria-label="Connect a screen"
+                  sx={{ color: tokens.text, width: 44, height: 44 }}
+                >
+                  <CastIcon />
+                </IconButton>
+              </Tooltip>
+            )}
             {guestChrome ? null : isLoggedIn ? (
               <>
                 {!onLibrary && !onEvents && (

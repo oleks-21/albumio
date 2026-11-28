@@ -1,0 +1,33 @@
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import Slideshow from './Slideshow';
+
+const images = ['a', 'b', 'c'].map((n) => ({ name: n, url: `https://img.test/${n}.jpg` }));
+
+beforeEach(() => {
+  localStorage.clear();
+  global.fetch = jest.fn(async () => ({ ok: true, status: 204, json: async () => ({}) }));
+});
+
+test('the strip jumps to a photo, and casting sends it to the paired screen', async () => {
+  localStorage.setItem('albumio.castScreen', 'AbCdEfGhIjKlMnOpQrStUv');
+  const { unmount } = render(<Slideshow images={images} onClose={() => {}} />);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Photo 3: c' }));
+  expect(screen.getByText('3 / 3')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Play on connected screen' }));
+  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  const [url, init] = global.fetch.mock.calls[0];
+  expect(url).toMatch(/\/api\/cast\/AbCdEfGhIjKlMnOpQrStUv$/);
+  expect(JSON.parse(init.body)).toEqual({ photo: { url: 'https://img.test/c.jpg', title: 'c', next: 'https://img.test/a.jpg' } });
+
+  unmount();
+  expect(JSON.parse(global.fetch.mock.calls.at(-1)[1].body)).toEqual({ photo: null });
+});
+
+test('without a paired screen, the cast button explains how to connect one', () => {
+  render(<Slideshow images={images} onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Play on connected screen' }));
+  expect(screen.getByText(/No screen connected/)).toBeInTheDocument();
+  expect(global.fetch).not.toHaveBeenCalled();
+});

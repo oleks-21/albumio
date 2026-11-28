@@ -13,6 +13,10 @@ import SkipPreviousRoundedIcon from '@mui/icons-material/SkipPreviousRounded';
 import SkipNextRoundedIcon from '@mui/icons-material/SkipNextRounded';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
+import CastIcon from '@mui/icons-material/Cast';
+import CastConnectedIcon from '@mui/icons-material/CastConnected';
+import { thumbUrl } from '../Album/PhotoCard';
+import { castPhoto, pairedScreen } from '../Cast/cast';
 import { viewerTheme, tokens } from '../../theme';
 import useImageStatus from '../common/useImageStatus';
 import './Slideshow.css';
@@ -62,6 +66,10 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
   const rootRef = useRef(null);
   const dockRef = useRef(null);
   const hideTimer = useRef(null);
+  const stripRef = useRef(null);
+  const [screen] = useState(pairedScreen);
+  const [casting, setCasting] = useState(false);
+  const [castNote, setCastNote] = useState('');
 
   const count = images.length;
   const photo = images[Math.min(index, count - 1)];
@@ -78,6 +86,34 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
     return () => clearTimeout(t);
   }, [playing, index, interval, count, go]);
 
+  // Mirror the current photo to the paired screen while casting.
+  useEffect(() => {
+    if (!casting || !photo) return;
+    const next = count > 1 ? images[(index + 1) % count]?.url : null;
+    castPhoto(screen, { url: photo.url, title: photo.title ?? photo.name ?? '', next })
+      .then(() => setCastNote(''), (err) => setCastNote(err.message));
+  }, [casting, photo, images, index, count, screen]);
+
+  // Clear the screen when casting stops or the slideshow closes.
+  useEffect(() => {
+    if (!casting) return undefined;
+    return () => { castPhoto(screen, null).catch(() => {}); };
+  }, [casting, screen]);
+
+  const toggleCast = () => {
+    if (!screen) {
+      setCastNote('No screen connected. On the screen, open Albumio and tap “Connect a screen”, then scan its code.');
+      return;
+    }
+    setCasting((c) => !c);
+    setCastNote('');
+  };
+
+  // Keep the current thumbnail in view in the jump strip.
+  useEffect(() => {
+    stripRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+  }, [index]);
+
   // Preload the next photo.
   useEffect(() => {
     if (count < 2) return;
@@ -92,7 +128,7 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
     clearTimeout(hideTimer.current);
     hideTimer.current = setTimeout(() => {
       const active = document.activeElement;
-      const keyboardFocusInDock = dockRef.current?.contains(active) && active.matches(':focus-visible');
+      const keyboardFocusInDock = (dockRef.current?.contains(active) || stripRef.current?.contains(active)) && active.matches(':focus-visible');
       if (!keyboardFocusInDock) setControlsVisible(false);
     }, HIDE_AFTER_MS);
   }, []);
@@ -160,14 +196,41 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
           onTouchStart={poke}
         >
           <div className="slideshow__top">
+            <Tooltip title={casting ? 'Stop playing on screen' : 'Play on connected screen'}>
+              <IconButton
+                aria-label={casting ? 'Stop playing on screen' : 'Play on connected screen'}
+                aria-pressed={casting}
+                onClick={toggleCast}
+                sx={{ mr: 1, color: casting ? tokens.highlight : tokens.viewerText }}
+              >
+                {casting ? <CastConnectedIcon /> : <CastIcon />}
+              </IconButton>
+            </Tooltip>
             <Typography variant="body2" sx={{ color: tokens.viewerTextSecondary }} noWrap>
-              Slideshow · {scopeLabel}
+              {castNote || (casting ? `Playing on screen · ${scopeLabel}` : `Slideshow · ${scopeLabel}`)}
             </Typography>
           </div>
 
           <div className="slideshow__stage" key={index} aria-live={playing ? 'off' : 'polite'}>
             <Slide photo={photo} onSkip={count > 1 ? () => go(1) : null} signed={signed} onImageRetry={onImageRetry} />
           </div>
+
+          {count > 1 && (
+            <div className="slideshow__strip" ref={stripRef} role="group" aria-label="Jump to photo">
+              {images.map((p, i) => (
+                <button
+                  key={p.id ?? p.name ?? i}
+                  type="button"
+                  aria-current={i === index ? 'true' : undefined}
+                  aria-label={`Photo ${i + 1}: ${p.title ?? p.name}`}
+                  className="slideshow__thumb"
+                  onClick={() => setIndex(i)}
+                >
+                  <img src={p.raw?.thumbUrl ?? thumbUrl(p.url)} alt="" loading="lazy" />
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="slideshow__dock" ref={dockRef} role="toolbar" aria-label="Slideshow controls">
             <Tooltip title="Previous (←)">

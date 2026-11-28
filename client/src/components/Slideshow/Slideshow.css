@@ -17,12 +17,12 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px 8px 96px;
+  padding: 48px 8px 176px;
   animation: slideshow-fade 0.45s ease;
 }
 
 @media (min-width: 900px) {
-  .slideshow__stage { padding: 56px 32px 104px; }
+  .slideshow__stage { padding: 56px 32px 184px; }
 }
 
 @media (orientation: landscape) and (max-height: 500px) {
@@ -83,7 +83,7 @@
   gap: 4px 8px;
   padding: 6px 12px;
   border-radius: 999px;
-  background: rgba(15, 35, 43, 0.92);
+  background: rgba(29, 27, 22, 0.92);
   border: 1px solid var(--color-viewer-line);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
   transition: opacity 0.3s ease;
@@ -99,7 +99,7 @@
 }
 
 .slideshow__play.MuiIconButton-root {
-  background: rgba(234, 247, 248, 0.12);
+  background: rgba(241, 235, 221, 0.12);
 }
 
 .slideshow__interval {
@@ -109,7 +109,64 @@
   padding: 0 8px;
 }
 
+/* Horizontal jump strip above the dock */
+.slideshow__strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 84px;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  padding: 4px 16px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: thin;
+  transition: opacity 0.3s ease;
+}
+
+.slideshow__thumb {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(241, 235, 221, 0.08);
+  opacity: 0.6;
+  cursor: pointer;
+  scroll-snap-align: center;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
+/* Centres a short row; unlike justify-content: center, a long row still scrolls to its first photo. */
+.slideshow__thumb:first-child { margin-left: auto; }
+.slideshow__thumb:last-child { margin-right: auto; }
+
+.slideshow__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.slideshow__thumb:hover,
+.slideshow__thumb:focus-visible,
+.slideshow__thumb[aria-current="true"] {
+  opacity: 1;
+}
+
+.slideshow__thumb[aria-current="true"] {
+  border-color: var(--color-viewer-text);
+}
+
+@media (orientation: landscape) and (max-height: 500px) {
+  .slideshow__strip { display: none; }
+}
+
 .slideshow.is-idle .slideshow__top,
+.slideshow.is-idle .slideshow__strip,
 .slideshow.is-idle .slideshow__dock {
   opacity: 0;
   pointer-events: none;

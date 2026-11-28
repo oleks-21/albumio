@@ -23,6 +23,7 @@ const EventAlbums = lazy(() => import('./components/Events/EventAlbums'));
 const EventAlbum = lazy(() => import('./components/Events/EventAlbum'));
 const GuestJoin = lazy(() => import('./components/Events/GuestJoin'));
 const NotFound = lazy(() => import('./components/NotFound/NotFound'));
+const Screen = lazy(() => import('./components/Cast/Screen'));
 
 // Defined at module scope so it isn't recreated on every App render.
 function ProtectedRoute({ children }) {
@@ -83,6 +84,7 @@ export default function App() {
               {/* Hosts and guests share the album page; the server decides access. */}
               <Route path="/events/:albumId" element={<EventAlbum onOpenAuth={openAuth} />} />
               <Route path="/join" element={<GuestJoin />} />
+              <Route path="/screen" element={<Screen />} />
               <Route path="*" element={<NotFound />} />
             </Routes>
           </Suspense>
