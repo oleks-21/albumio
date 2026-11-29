@@ -188,3 +188,16 @@ Delivery follows the event-albums setup: `main` auto-deploys on Render, so serve
 - **Cursors:** a move cursor over items, a grabbing cursor while dragging, Konva's resize cursors on the handles, and a rotate cursor on the rotate handle. The handle's cursor is kept for the whole gesture.
 - **One renderer:** `drawPage.js` draws background, pattern, borders, notes, strokes and numbers onto a native 2D context. The 2D reader (now a canvas with a hidden text description), the 3D textures and the editor (through Konva `Shape`s) all use it.
 - **Server:** the new fields are optional with defaults, so older pages and clients stay valid.
+
+## 8. Second round of additions (November 28, 2026)
+
+- **Reading by spreads:** the reader opens closed on the front cover. Each tap, swipe, arrow key or Next/Previous turns one sheet, so the whole spread changes at once (`bookSpread.js`: `sidesFor`, `lastSpread`, `spreadLabel`). Under the book are edit buttons for each side in view ("Edit cover", "Edit inside cover", "Edit page 3" with its own delete button), plus "Add page after N". Without WebGL, the 2D reader shows the same spread as two canvases side by side.
+- **Inside cover:** the inside of the front cover is an editable, unnumbered page. It's stored as `inside` in the book's content document and saved with `PUT /api/books/:bookId/inside`. Books from before this change get a plain Sand page.
+- **Cover title placement:** titles have a center `x`/`y` (cover fractions, default 0.5). In "Edit book", drag the title on the preview (it snaps near the middle) or nudge it with the arrow keys. The title's width narrows near the edges (`titleBox`). The 2D cover, 3D cover and shelf all use it.
+- **Text effects:** `effect` (none, outline, shadow) and `effectColor` on titles and notes, drawn by `fillStyledText` (canvas), Konva text props and CSS (`textEffectStyle`). While editing, the text box adds a thin light or dark halo when the text color would disappear on the popup background. The halo is never saved.
+- **Fonts:** 18 Google fonts in five groups (`FONT_GROUPS` in `pageLayout.js`, matching `BOOK_FONTS` on the server).
+- **Editor layout:** one toolbar row that scrolls sideways instead of wrapping. A side panel with Page, Draw and Layers tabs. Option groups are wrapping grids (`wrapGroupSx`), shared with the photo editor's stroke types. On narrow portrait screens the panel sits under the page and scrolls.
+- **Snapping:** dragged items snap (6 px) to the page edges and center, the guides, the squared paper's grid and other items' edges and centers, with a dashed pink guide line while snapped. Resizing doesn't snap.
+- **Shapes:** line, arrow, rectangle and ellipse in the Draw tab. They're saved as ordinary strokes (`shapePoints`), so no new data type was needed. Duplicate (Ctrl+D) and "Center on the page" act on the selected item.
+- **3D fixes:** page faces are unlit and skip tone mapping, which removes the grey tint; a turning sheet darkens slightly mid-turn. Animation steps are capped at 1/30 s, so the first turn or pull-out after an idle spell animates instead of jumping to the end.
+- **Zoom:** zoom buttons (1× to 3×) and Ctrl+wheel or trackpad pinch. When zoomed in, dragging pans the view and taps still turn pages. The scene's height follows both the screen height and the page width.
