@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
@@ -7,10 +7,46 @@ import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 import { tokens } from '../../theme';
 import { qrDataUrl } from '../Events/qrCard';
+import useImageStatus from '../common/useImageStatus';
 import { castPhoto, pairLink, pairScreen, readScreen, screenCode } from './cast';
 import '../Slideshow/Slideshow.css';
 
 const POLL_MS = 1500;
+const RETRY_MS = 3000;
+const noop = () => {};
+
+/**
+ * One cast photo on its own stage. The transition class is added only once the
+ * photo has loaded; otherwise the animation plays out while it is still invisible.
+ * Nobody is at the screen to press Retry, so a failed load retries by itself.
+ */
+function CastImage({ photo, onLoaded, spinner }) {
+  // No cache-busting: it would break signed URLs. The remount alone re-requests a failed image.
+  const img = useImageStatus(photo.url, { bust: false });
+  const { status, retry } = img;
+  // shortcut: retries forever while this photo is up; fine, the phone moves on or stops casting.
+  useEffect(() => {
+    if (status !== 'error') return undefined;
+    const t = setTimeout(retry, RETRY_MS);
+    return () => clearTimeout(t);
+  }, [status, retry]);
+  useEffect(() => { if (status === 'loaded') onLoaded(); }, [status, onLoaded]);
+  const loaded = status === 'loaded';
+  return (
+    <div className={`slideshow__stage${loaded ? ` slideshow__stage--${photo.transition || 'fade'}` : ''}`} style={{ padding: 0 }}>
+      {!loaded && spinner && <CircularProgress aria-label="Loading photo" sx={{ position: 'absolute', color: tokens.viewerTextSecondary }} />}
+      <img
+        key={img.key}
+        ref={img.ref}
+        src={img.src}
+        alt={photo.title}
+        onLoad={img.onLoad}
+        onError={img.onError}
+        className={`slideshow__image${loaded ? ' is-loaded' : ''}`}
+      />
+    </div>
+  );
+}
 
 const pageSx = { minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 2, px: 2, py: 4 };
 
@@ -63,6 +99,11 @@ function Display() {
   const { photo } = screen;
   useEffect(() => { if (photo?.next) new Image().src = photo.next; }, [photo?.next]);
 
+  // The last photo that finished loading stays up until the next one is ready to animate in over it.
+  const [shown, setShown] = useState(null);
+  useEffect(() => { if (!photo) setShown(null); }, [photo]);
+  const onLoaded = useCallback(() => setShown(photo), [photo]);
+
   if (photo) {
     return (
       <Box
@@ -73,14 +114,9 @@ function Display() {
         }}
         sx={{ position: 'fixed', inset: 0, zIndex: 1300, cursor: 'none' }}
       >
-        <div className="slideshow__stage" key={photo.url} style={{ padding: 0 }}>
-          <img
-            src={photo.url}
-            alt={photo.title}
-            className="slideshow__image"
-            onLoad={(e) => e.currentTarget.classList.add('is-loaded')}
-          />
-        </div>
+        {/* Keyed by URL, so the incoming layer becomes the shown one without remounting (and replaying). */}
+        {shown && shown.url !== photo.url && <CastImage key={shown.url} photo={shown} onLoaded={noop} />}
+        <CastImage key={photo.url} photo={photo} onLoaded={onLoaded} spinner={!shown} />
       </Box>
     );
   }

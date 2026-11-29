@@ -99,10 +99,10 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
   useEffect(() => {
     if (!casting || !photo) return;
     const next = count > 1 ? images[(index + 1) % count]?.url : null;
-    castPhoto(screen, { url: photo.url, title: photo.title ?? photo.name ?? '', next })
+    castPhoto(screen, { url: photo.url, title: photo.title ?? photo.name ?? '', next, transition })
       // Older APIs answer 204 (null): treat that as fine.
       .then((r) => setCastNote(r?.screenOnline === false ? NOT_WATCHING : ''), (err) => setCastNote(err.message));
-  }, [casting, photo, images, index, count, screen]);
+  }, [casting, photo, images, index, count, screen, transition]);
 
   // Clear the screen when casting stops or the slideshow closes.
   useEffect(() => {

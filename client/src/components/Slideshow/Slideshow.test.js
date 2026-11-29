@@ -19,7 +19,7 @@ test('the strip jumps to a photo, and casting sends it to the paired screen', as
   await waitFor(() => expect(global.fetch).toHaveBeenCalled());
   const [url, init] = global.fetch.mock.calls[0];
   expect(url).toMatch(/\/api\/cast\/AbCdEfGhIjKlMnOpQrStUv$/);
-  expect(JSON.parse(init.body)).toEqual({ photo: { url: 'https://img.test/c.jpg', title: 'c', next: 'https://img.test/a.jpg' } });
+  expect(JSON.parse(init.body)).toEqual({ photo: { url: 'https://img.test/c.jpg', title: 'c', next: 'https://img.test/a.jpg', transition: 'fade' } });
 
   unmount();
   expect(JSON.parse(global.fetch.mock.calls.at(-1)[1].body)).toEqual({ photo: null });
