@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
@@ -8,12 +8,24 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { tokens } from '../../theme';
 import { qrDataUrl } from '../Events/qrCard';
 import useImageStatus from '../common/useImageStatus';
-import { castPhoto, pairLink, pairScreen, readScreen, screenCode } from './cast';
+import { castPhoto, pairLink, pairScreen, readCastBook, readScreen, screenCode } from './cast';
+import SceneBoundary from '../Books/SceneBoundary';
+import { lastSpread } from '../Books/bookSpread';
+import { prefersReducedMotion } from '../Books/webgl';
+import { useResolvedScheme } from '../common/ColorModeToggle';
 import '../Slideshow/Slideshow.css';
+import '../Books/Books.css';
+
+// three.js loads only when a book is cast to this screen.
+const BookScene = lazy(() => import('../Books/BookScene'));
 
 const POLL_MS = 1500;
 const RETRY_MS = 3000;
 const noop = () => {};
+const toggleFullscreen = () => {
+  const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+  p?.catch(() => {});
+};
 
 /**
  * One cast photo on its own stage. The transition class is added only once the
@@ -48,6 +60,57 @@ function CastImage({ photo, onLoaded, spinner }) {
   );
 }
 
+/**
+ * A photo book cast from a phone, in 3D, turning to whichever spread the
+ * phone shows. The book is fetched again when the phone's copy changes
+ * (its version), and the last copy stays up meanwhile.
+ */
+function CastBook({ code, cast }) {
+  const [data, setData] = useState(null); // { book, photos: Map }
+  const [failed, setFailed] = useState(false);
+  const { resolved } = useResolvedScheme();
+  const key = `${cast.id}:${cast.version}`;
+
+  useEffect(() => {
+    let alive = true;
+    let retry;
+    const load = () => readCastBook(code).then(
+      ({ book, photos }) => alive && setData({ book, photos: new Map(Object.entries(photos || {})) }),
+      () => { if (alive) retry = setTimeout(load, RETRY_MS); }, // nobody is at the screen to press Retry
+    );
+    load();
+    return () => { alive = false; clearTimeout(retry); };
+  }, [code, key]);
+
+  const spinner = <CircularProgress aria-label="Loading the book" sx={{ position: 'absolute', inset: 0, m: 'auto' }} />;
+  let body = spinner;
+  if (failed) {
+    body = <Typography sx={{ m: 'auto' }}>This screen can’t show 3D books. Try another browser.</Typography>;
+  } else if (data) {
+    const { book, photos } = data;
+    body = (
+      <SceneBoundary onFail={() => setFailed(true)}>
+        <Suspense fallback={spinner}>
+          <BookScene
+            book={book}
+            turned={Math.min(cast.turned, lastSpread(book.pages.length))}
+            photos={photos}
+            onStep={noop}
+            reducedMotion={prefersReducedMotion()}
+            dark={resolved === 'dark'}
+            onFail={() => setFailed(true)}
+          />
+        </Suspense>
+      </SceneBoundary>
+    );
+  }
+  return (
+    <div className="book-scene-wrap is-full" onClick={toggleFullscreen} style={{ cursor: 'none', display: 'flex' }}>
+      {body}
+    </div>
+  );
+}
+
 const pageSx = { minHeight: '60vh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', gap: 2, px: 2, py: 4 };
 
 /** Phone side: opened by scanning the screen's QR code. */
@@ -68,7 +131,7 @@ function PairPhone({ code }) {
       </Typography>
       <Typography sx={{ color: tokens.textSecondary, maxWidth: 440 }}>
         {state === 'done'
-          ? 'Open a slideshow and tap the screen button in its top left corner to play it on the screen.'
+          ? 'Open a slideshow and tap the screen button in its top left corner, or open a photo book and choose Play on screen.'
           : 'This code didn’t work. Refresh the screen and scan its new code.'}
       </Typography>
       {state === 'done' && (
@@ -104,14 +167,13 @@ function Display() {
   useEffect(() => { if (!photo) setShown(null); }, [photo]);
   const onLoaded = useCallback(() => setShown(photo), [photo]);
 
+  if (screen.book) return <CastBook code={code} cast={screen.book} />;
+
   if (photo) {
     return (
       <Box
         className="slideshow"
-        onClick={() => {
-          const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
-          p?.catch(() => {});
-        }}
+        onClick={toggleFullscreen}
         sx={{ position: 'fixed', inset: 0, zIndex: 1300, cursor: 'none' }}
       >
         {/* Keyed by URL, so the incoming layer becomes the shown one without remounting (and replaying). */}
@@ -128,13 +190,13 @@ function Display() {
       </Typography>
       <Typography sx={{ color: tokens.textSecondary, maxWidth: 480 }}>
         {screen.paired
-          ? 'Start a slideshow on your phone and tap the screen button in its top left corner. Photos will appear here.'
-          : 'Scan this code with your phone’s camera. Your phone then controls the slideshow shown on this screen.'}
+          ? 'Start a slideshow on your phone and tap the screen button in its top left corner, or open a photo book and choose Play on screen. It will appear here.'
+          : 'Scan this code with your phone’s camera. Your phone then controls the slideshow or photo book shown on this screen.'}
       </Typography>
       {qr
         ? <Box component="img" src={qr} alt="Pairing QR code" sx={{ width: 280, height: 280, borderRadius: 2, opacity: screen.paired ? 0.5 : 1 }} />
         : <CircularProgress aria-label="Making the pairing code" />}
-      <Typography variant="body2" sx={{ color: tokens.textSecondary }}>Keep this page open. Click a photo to go full screen.</Typography>
+      <Typography variant="body2" sx={{ color: tokens.textSecondary }}>Keep this page open. Click a photo or book to go full screen.</Typography>
     </Box>
   );
 }

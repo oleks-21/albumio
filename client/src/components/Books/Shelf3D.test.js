@@ -1,4 +1,4 @@
-import { render, screen, within, fireEvent } from '@testing-library/react';
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import App from '../../App';
@@ -150,4 +150,32 @@ test('full screen fills the window and leaves with its button or Escape', async 
   fireEvent.keyDown(window, { key: 'Escape' });
   expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument();
   delete HTMLElement.prototype.requestFullscreen;
+});
+
+test('plays the book on the paired screen, following the page turns', async () => {
+  localStorage.setItem('albumio.castScreen', 'AbCdEfGhIjKlMnOpQrStUv');
+  renderShelf();
+  fireEvent.click(await screen.findByRole('link', { name: 'Summer, 3 pages' }));
+  await screen.findByTestId('book-scene');
+  const casts = () => global.fetch.mock.calls
+    .filter(([url]) => new URL(url).pathname === '/api/cast/AbCdEfGhIjKlMnOpQrStUv')
+    .map(([, init]) => ({ body: JSON.parse(init.body), auth: init.headers?.Authorization }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Play on screen' }));
+  await waitFor(() => expect(casts()).toHaveLength(1));
+  expect(casts()[0]).toEqual({ body: { book: { id: 'book1234', version: 1, turned: 0, photos: {} } }, auth: 'Bearer albh_payload.signature' });
+  fireEvent.click(screen.getByRole('button', { name: 'Next pages' }));
+  await waitFor(() => expect(casts().at(-1).body.book.turned).toBe(1));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Stop playing on screen' }));
+  await waitFor(() => expect(casts().at(-1).body).toEqual({ photo: null }));
+  localStorage.removeItem('albumio.castScreen');
+});
+
+test('without a paired screen, it explains how to connect one', async () => {
+  renderShelf();
+  fireEvent.click(await screen.findByRole('link', { name: 'Summer, 3 pages' }));
+  await screen.findByTestId('book-scene');
+  fireEvent.click(screen.getByRole('button', { name: 'Play on screen' }));
+  expect(screen.getByText(/No screen connected/)).toBeInTheDocument();
 });

@@ -17,6 +17,9 @@ import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import ZoomOutIcon from '@mui/icons-material/ZoomOut';
 import FullscreenIcon from '@mui/icons-material/Fullscreen';
 import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
+import CastIcon from '@mui/icons-material/Cast';
+import CastConnectedIcon from '@mui/icons-material/CastConnected';
+import { NOT_WATCHING, NO_SCREEN, castBook, castPhoto, pairedScreen } from '../Cast/cast';
 import { useBook } from './useBooks';
 import BookDialog from './BookDialog';
 import { BookCover, PageView } from './BookArt';
@@ -79,6 +82,38 @@ export default function BookView({ bookId, onOpenAuth }) {
       sceneWrap.current?.requestFullscreen?.().catch(() => {});
     }
   };
+  // Casting: the paired screen shows this book and follows the page turns.
+  const [cast, setCast] = useState(null); // the screen's code while casting
+  const [castNote, setCastNote] = useState('');
+  // Only the URLs of photos in this book go to the screen.
+  const castPhotos = useMemo(() => {
+    if (!book) return {};
+    const names = [...book.pages, insideOf(book)].flatMap((p) => p.items).filter((i) => i.type === 'photo').map((i) => i.photo);
+    return Object.fromEntries(names.filter((n) => photos.has(n)).map((n) => [n, photos.get(n)]));
+  }, [book, photos]);
+  const castTurned = book ? Math.min(spread, lastSpread(book.pages.length)) : 0;
+  useEffect(() => {
+    if (!cast || !book) return;
+    castBook(cast, { id: book.id, version: book.version, turned: castTurned, photos: castPhotos })
+      .then((r) => setCastNote(r?.screenOnline === false ? NOT_WATCHING : ''), (err) => setCastNote(err.message));
+    // book.id and version stand for the book; castPhotos follows its contents.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cast, book?.id, book?.version, castTurned, castPhotos]);
+  // Clear the screen when casting stops or the book closes.
+  useEffect(() => {
+    if (!cast) return undefined;
+    // Skip once the phone forgot this screen: a late clear would re-pair it after a disconnect.
+    return () => { if (pairedScreen() === cast) castPhoto(cast, null).catch(() => {}); };
+  }, [cast]);
+  const toggleCast = () => {
+    setCastNote('');
+    if (cast) return setCast(null);
+    // Read it now: the phone may have paired since the book opened.
+    const code = pairedScreen();
+    if (!code) return setCastNote(NO_SCREEN);
+    return setCast(code);
+  };
+
   useEffect(() => {
     const onChange = () => { if (!document.fullscreenElement) setFull(false); };
     document.addEventListener('fullscreenchange', onChange);
@@ -134,6 +169,7 @@ export default function BookView({ bookId, onOpenAuth }) {
           <Button component={RouterLink} to="/shelf" startIcon={<ArrowBackIcon />}>Your books</Button>
           {/* Holds the actions' space so the book doesn't jump down when they arrive */}
           <div className="book-bar__actions" style={{ visibility: 'hidden' }} aria-hidden="true">
+            <Button tabIndex={-1} startIcon={<CastIcon />}>Play on screen</Button>
             <Button tabIndex={-1} startIcon={<EditOutlinedIcon />}>Edit book</Button>
             <Button tabIndex={-1} startIcon={<DeleteOutlineIcon />}>Delete book</Button>
           </div>
@@ -202,6 +238,9 @@ export default function BookView({ bookId, onOpenAuth }) {
       <div className="book-bar">
         <Button component={RouterLink} to="/shelf" startIcon={<ArrowBackIcon />}>Your books</Button>
         <div className="book-bar__actions">
+          <Button startIcon={cast ? <CastConnectedIcon /> : <CastIcon />} aria-pressed={Boolean(cast)} onClick={toggleCast}>
+            {cast ? 'Stop playing on screen' : 'Play on screen'}
+          </Button>
           <Button startIcon={<EditOutlinedIcon />} onClick={() => setDialog('cover')}>Edit book</Button>
           <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setDialog('deleteBook')}>Delete book</Button>
         </div>
@@ -210,6 +249,8 @@ export default function BookView({ bookId, onOpenAuth }) {
       <div className="book-reader">
         <div className="book-reader__main">
           <Typography variant="h1" sx={{ fontSize: { xs: '1.75rem', md: '2.25rem' } }}>{book.title.text}</Typography>
+          {castNote && <Alert severity="info" sx={{ my: 1 }} onClose={() => setCastNote('')}>{castNote}</Alert>}
+          {cast && !castNote && <Typography variant="body2" color="text.secondary" role="status">Playing on your screen. Turn the pages here.</Typography>}
           {actionError && (
             <Alert severity="error" sx={{ my: 2 }} onClose={() => setActionError(null)}>
               {actionError.message}

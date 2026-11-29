@@ -18,6 +18,9 @@ export function screenCode() {
   return code;
 }
 
+export const NO_SCREEN = 'No screen connected. On the screen, open Albumio and tap “Connect a screen”, then scan its code.';
+export const NOT_WATCHING = 'The screen isn’t responding. On the screen, open “Connect a screen” and scan its code again.';
+
 export const pairLink = (code) => `${window.location.origin}/screen?code=${code}`;
 
 /** Show a photo ({ url, title, next }) on the paired screen, or null to clear it. */
@@ -29,3 +32,10 @@ export const disconnectScreen = (code) =>
   apiJson(`/api/cast/${code}`, { method: 'DELETE', fallback: 'We couldn’t reach the screen.' });
 
 export const readScreen = (code) => apiJson(`/api/cast/${code}`);
+
+/** Show a photo book ({ id, version, turned, photos }) on the paired screen. Needs the host's sign-in. */
+export const castBook = (code, book) =>
+  apiJson(`/api/cast/${code}`, { method: 'POST', auth: 'host', json: { book }, fallback: 'We couldn’t reach the screen.' });
+
+/** The screen's copy of the book being cast to it: { book, photos }. */
+export const readCastBook = (code) => apiJson(`/api/cast/${code}/book`);

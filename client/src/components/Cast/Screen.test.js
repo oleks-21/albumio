@@ -3,6 +3,11 @@ import { MemoryRouter } from 'react-router-dom';
 import Screen from './Screen';
 
 jest.mock('qrcode', () => ({ toDataURL: async () => 'data:image/png;base64,QR' }));
+jest.mock('../Books/webgl', () => ({ hasWebGL: () => true, prefersReducedMotion: () => false }));
+// jsdom can't draw three.js; the stand-in shows what the scene was given.
+jest.mock('../Books/BookScene', () => ({ __esModule: true, default: ({ book, turned, photos }) => (
+  <div data-testid="book-scene" data-title={book.title.text} data-turned={turned} data-photo={photos.get('a.jpg')} />
+) }));
 
 test('the display retries a photo that failed to load instead of staying blank', async () => {
   jest.useFakeTimers();
@@ -34,4 +39,30 @@ test('the display plays the transition the phone picked, once the photo has load
   expect(stage).not.toHaveClass('slideshow__stage--zoom'); // not while the photo is still invisible
   fireEvent.load(img);
   expect(stage).toHaveClass('slideshow__stage--zoom');
+});
+
+test('the display shows a cast photo book in 3D and follows the phone\u2019s page turns', async () => {
+  jest.useFakeTimers();
+  sessionStorage.setItem('albumio.screenCode', 'AbCdEfGhIjKlMnOpQrStUv');
+  const book = { id: 'book1234', version: 3, title: { text: 'Summer' }, pages: [{ id: 'p1', items: [] }, { id: 'p2', items: [] }, { id: 'p3', items: [] }] };
+  let turned = 0;
+  global.fetch = jest.fn(async (url) => ({
+    ok: true,
+    status: 200,
+    json: async () => (url.endsWith('/book')
+      ? { book, photos: { 'a.jpg': 'https://img.test/a.jpg' } }
+      : { paired: true, photo: null, book: { id: 'book1234', version: 3, turned } }),
+  }));
+  render(<MemoryRouter initialEntries={['/screen']}><Screen /></MemoryRouter>);
+  const scene = await screen.findByTestId('book-scene');
+  expect(scene).toHaveAttribute('data-title', 'Summer');
+  expect(scene).toHaveAttribute('data-turned', '0');
+  expect(scene).toHaveAttribute('data-photo', 'https://img.test/a.jpg');
+
+  turned = 2;
+  await act(async () => { jest.advanceTimersByTime(1500); });
+  expect(screen.getByTestId('book-scene')).toHaveAttribute('data-turned', '2');
+  // Page turns alone don't refetch the book.
+  expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/book'))).toHaveLength(1);
+  jest.useRealTimers();
 });
