@@ -5,9 +5,9 @@ import App from './App';
 import store, { login, logout } from './store/store';
 
 const PHOTOS = [
-  { name: 'beach.jpg', url: 'https://img.test/beach.jpg', collection: 'Summer', tags: ['dog', 'sea'] },
-  { name: 'cabin.jpg', url: 'https://img.test/cabin.jpg', collection: 'Winter', tags: ['dog'] },
-  { name: 'dunes.jpg', url: 'https://img.test/dunes.jpg', collection: 'Summer', tags: ['sea'] },
+  { name: 'beach.jpg', url: 'https://img.test/beach.jpg', collection: 'Summer', tags: ['dog', 'sea'], createdAt: '2026-03-01T10:00:00.000Z', updatedAt: '2026-03-02T10:00:00.000Z' },
+  { name: 'cabin.jpg', url: 'https://img.test/cabin.jpg', collection: 'Winter', tags: ['dog'], createdAt: '2026-01-01T10:00:00.000Z', updatedAt: '2026-05-01T10:00:00.000Z' },
+  { name: 'dunes.jpg', url: 'https://img.test/dunes.jpg', collection: 'Summer', tags: ['sea'], createdAt: '2026-02-01T10:00:00.000Z', updatedAt: '2026-02-01T10:00:00.000Z' },
 ];
 
 const json = (body, status = 200) =>
@@ -189,6 +189,32 @@ describe('library', () => {
     fireEvent.keyDown(viewer, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(tags.getByRole('checkbox', { name: /snow/ })).toBeInTheDocument();
+  });
+
+  test('sorts by name, date added and date modified, and shows both dates in the viewer', async () => {
+    mockApi();
+    renderAt('/album_display');
+    await screen.findByRole('list', { name: 'Photos' });
+    const sortBy = (label) => {
+      fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort photos' }));
+      fireEvent.click(screen.getByRole('option', { name: label }));
+    };
+    sortBy('Name Z–A');
+    expect(visibleNames()).toEqual(['dunes.jpg', 'cabin.jpg', 'beach.jpg']);
+    sortBy('Newest added');
+    expect(visibleNames()).toEqual(['beach.jpg', 'dunes.jpg', 'cabin.jpg']);
+    sortBy('Oldest added');
+    expect(visibleNames()).toEqual(['cabin.jpg', 'dunes.jpg', 'beach.jpg']);
+    sortBy('Recently modified');
+    expect(visibleNames()).toEqual(['cabin.jpg', 'beach.jpg', 'dunes.jpg']);
+    sortBy('Least recently modified');
+    expect(visibleNames()).toEqual(['dunes.jpg', 'beach.jpg', 'cabin.jpg']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open cabin.jpg' }));
+    const viewer = await screen.findByRole('dialog');
+    openDetails(viewer);
+    expect(within(viewer).getByText('Added')).toBeInTheDocument();
+    expect(within(viewer).getByText(new Date('2026-05-01T10:00:00.000Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))).toBeInTheDocument();
   });
 
   test('rename updates the library and later requests use the new name', async () => {

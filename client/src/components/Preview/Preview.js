@@ -20,6 +20,9 @@ import { viewerTheme, tokens, palettes } from '../../theme';
 import useImageStatus from '../common/useImageStatus';
 import './Preview.css';
 
+const formatDate = (iso) =>
+  iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—';
+
 const isTyping = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
 
 /** Inline status line under a field: pending / success / error. */
@@ -148,6 +151,13 @@ export default function Preview({
       >
         Edit photo
       </Button>
+
+      <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: 'auto 1fr', columnGap: 2, rowGap: 0.5, fontSize: '0.875rem', '& dt': { color: tokens.viewerTextSecondary }, '& dd': { m: 0 } }}>
+        <dt>Added</dt>
+        <dd>{formatDate(photo.createdAt)}</dd>
+        <dt>Modified</dt>
+        <dd>{formatDate(photo.updatedAt)}</dd>
+      </Box>
 
       <Box component="form" onSubmit={saveName} noValidate>
         <TextField

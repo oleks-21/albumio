@@ -2,11 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { API_BASE } from '../../api';
 
 /** Normalize a server/upload record into the shape the library uses. */
-export const toPhoto = ({ name, url, collection, tags }) => ({
+export const toPhoto = ({ name, url, collection, tags, createdAt, updatedAt }) => ({
   name,
   url,
   collection: collection || '',
   tags: tags || [],
+  // ISO strings from ImageKit; they sort correctly as plain strings.
+  createdAt: createdAt || '',
+  updatedAt: updatedAt || '',
   // Kept for components that still read `file.name` (e.g. preset ids).
   file: { name },
 });
@@ -64,7 +67,9 @@ export default function useLibraryImages(email) {
   /** Add (or replace by name — the server overwrites same-named uploads). */
   const addImages = useCallback((records) => {
     setImages((prev) => {
-      const incoming = records.map(toPhoto);
+      // Upload responses carry no dates, so stamp fresh uploads with now.
+      const now = new Date().toISOString();
+      const incoming = records.map((r) => toPhoto({ createdAt: now, updatedAt: now, ...r }));
       const names = new Set(incoming.map((img) => img.name));
       return [...prev.filter((img) => !names.has(img.name)), ...incoming];
     });
@@ -104,7 +109,7 @@ export default function useLibraryImages(email) {
       throw new Error(result.message || 'Could not rename the photo. Please try again.');
     }
     setImages((prev) =>
-      prev.map((img) => (img.name === oldName ? { ...img, name: newName, file: { name: newName } } : img))
+      prev.map((img) => (img.name === oldName ? { ...img, name: newName, file: { name: newName }, updatedAt: new Date().toISOString() } : img))
     );
     // The storage URL is path-based, so fetch the new one in the background.
     fetchImages({ quiet: true });
@@ -126,7 +131,7 @@ export default function useLibraryImages(email) {
       throw new Error(result.message || 'Could not update the collection. Please try again.');
     }
     setImages((prev) =>
-      prev.map((img) => (img.name === imageName ? { ...img, collection: newCollection } : img))
+      prev.map((img) => (img.name === imageName ? { ...img, collection: newCollection, updatedAt: new Date().toISOString() } : img))
     );
   }, [email]);
 
@@ -147,7 +152,7 @@ export default function useLibraryImages(email) {
     }
     // The server returns the cleaned list (trimmed, de-duplicated).
     setImages((prev) =>
-      prev.map((img) => (img.name === imageName ? { ...img, tags: result.tags || tags } : img))
+      prev.map((img) => (img.name === imageName ? { ...img, tags: result.tags || tags, updatedAt: new Date().toISOString() } : img))
     );
   }, [email]);
 

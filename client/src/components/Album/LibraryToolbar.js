@@ -139,6 +139,10 @@ export default function LibraryToolbar({
           {sortLocked && <MenuItem value="saved">Saved order</MenuItem>}
           <MenuItem value="asc">Name A–Z</MenuItem>
           <MenuItem value="desc">Name Z–A</MenuItem>
+          <MenuItem value="newest">Newest added</MenuItem>
+          <MenuItem value="oldest">Oldest added</MenuItem>
+          <MenuItem value="modified">Recently modified</MenuItem>
+          <MenuItem value="modifiedOldest">Least recently modified</MenuItem>
         </Select>
         <ToggleButtonGroup
           value={fit}

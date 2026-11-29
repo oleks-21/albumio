@@ -26,6 +26,16 @@ import { tokens, palettes } from '../../theme';
 
 const compareNames = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
 
+// Each sort option's comparator; ties fall back to name order.
+const SORTS = {
+  asc: compareNames,
+  desc: (a, b) => compareNames(b, a),
+  newest: (a, b) => b.createdAt.localeCompare(a.createdAt) || compareNames(a, b),
+  oldest: (a, b) => a.createdAt.localeCompare(b.createdAt) || compareNames(a, b),
+  modified: (a, b) => b.updatedAt.localeCompare(a.updatedAt) || compareNames(a, b),
+  modifiedOldest: (a, b) => a.updatedAt.localeCompare(b.updatedAt) || compareNames(a, b),
+};
+
 const focusThumbnail = (name) => {
   if (!name) return;
   const selector = `.photo-card__open[data-photo-name="${window.CSS?.escape ? CSS.escape(name) : name}"]`;
@@ -91,8 +101,7 @@ export default function Album() {
     }
     // Saved slideshows keep their saved (server) order.
     if (!activePreset) {
-      base = [...base].sort(compareNames);
-      if (sort === 'desc') base.reverse();
+      base = [...base].sort(SORTS[sort]);
     }
     return { visible: base, missingInPreset: missing };
   }, [images, byName, activePreset, selectedCollections, selectedTags, search, sort]);
