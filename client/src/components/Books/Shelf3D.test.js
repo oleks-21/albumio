@@ -130,3 +130,24 @@ test('while the picked book loads, its title and cover show, from one request', 
   // The request made on the click is the one the reader used.
   expect(global.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/api/books/book1234')).toHaveLength(1);
 });
+
+test('full screen fills the window and leaves with its button or Escape', async () => {
+  const requestFullscreen = jest.fn(() => Promise.resolve());
+  HTMLElement.prototype.requestFullscreen = requestFullscreen;
+  renderShelf();
+  fireEvent.click(await screen.findByRole('link', { name: 'Summer, 3 pages' }));
+  const scene = await screen.findByTestId('book-scene');
+  expect(screen.getAllByRole('button', { name: 'Next pages' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+  expect(requestFullscreen).toHaveBeenCalled();
+  // Full screen brings its own arrows, which turn the pages.
+  const [, fullNext] = screen.getAllByRole('button', { name: 'Next pages' });
+  fireEvent.click(fullNext);
+  expect(scene).toHaveAttribute('data-turned', '1');
+  fireEvent.click(screen.getByRole('button', { name: 'Exit full screen' }));
+  expect(screen.getAllByRole('button', { name: 'Next pages' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Full screen' }));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByRole('button', { name: 'Full screen' })).toBeInTheDocument();
+  delete HTMLElement.prototype.requestFullscreen;
+});

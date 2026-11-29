@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import Button from '@mui/material/Button';
@@ -15,6 +15,8 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import ZoomOutIcon from '@mui/icons-material/ZoomOut';
+import FullscreenIcon from '@mui/icons-material/Fullscreen';
+import FullscreenExitIcon from '@mui/icons-material/FullscreenExit';
 import { useBook } from './useBooks';
 import BookDialog from './BookDialog';
 import { BookCover, PageView } from './BookArt';
@@ -65,6 +67,23 @@ export default function BookView({ bookId, onOpenAuth }) {
   const [pending, setPending] = useState(false);
   const [webgl, setWebgl] = useState(hasWebGL);
   const { resolved } = useResolvedScheme();
+  const sceneWrap = useRef(null);
+  // Full screen uses the Fullscreen API where there is one, and fills the window either way.
+  const [full, setFull] = useState(false);
+  const toggleFull = () => {
+    if (full) {
+      if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+      setFull(false);
+    } else {
+      setFull(true);
+      sceneWrap.current?.requestFullscreen?.().catch(() => {});
+    }
+  };
+  useEffect(() => {
+    const onChange = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
 
   const count = book?.pages.length || 0;
   const last = count ? lastSpread(count) : 0;
@@ -75,6 +94,7 @@ export default function BookView({ bookId, onOpenAuth }) {
   useEffect(() => {
     const onKey = (e) => {
       if (dialog || e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
+      if (e.key === 'Escape') setFull(false);
       if (e.key === 'ArrowLeft') setSpread((t) => Math.max(0, Math.min(last, t) - 1));
       if (e.key === 'ArrowRight') setSpread((t) => Math.min(last, t + 1));
     };
@@ -196,7 +216,7 @@ export default function BookView({ bookId, onOpenAuth }) {
             </Alert>
           )}
           {webgl ? (
-            <div className="book-scene-wrap">
+            <div className={`book-scene-wrap${full ? ' is-full' : ''}`} ref={sceneWrap}>
               <SceneBoundary onFail={() => setWebgl(false)}>
                 <Suspense fallback={scenePlaceholder(book)}>
                   <BookScene
@@ -215,7 +235,17 @@ export default function BookView({ bookId, onOpenAuth }) {
               <div className="book-zoom" role="group" aria-label="Zoom">
                 <Tooltip title="Zoom out"><span><IconButton aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.5)} disabled={zoom <= 1}><ZoomOutIcon /></IconButton></span></Tooltip>
                 <Tooltip title="Zoom in"><span><IconButton aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.5)} disabled={zoom >= MAX_ZOOM}><ZoomInIcon /></IconButton></span></Tooltip>
+                <Tooltip title={full ? 'Exit full screen' : 'Full screen'}>
+                  <IconButton aria-label={full ? 'Exit full screen' : 'Full screen'} onClick={toggleFull}>{full ? <FullscreenExitIcon /> : <FullscreenIcon />}</IconButton>
+                </Tooltip>
               </div>
+              {full && (
+                <div className="book-full-nav">
+                  <IconButton aria-label="Previous pages" onClick={() => go(turned - 1)} disabled={turned === 0}><ChevronLeftIcon /></IconButton>
+                  <Typography variant="body2" aria-hidden="true">{label}</Typography>
+                  <IconButton aria-label="Next pages" onClick={() => go(turned + 1)} disabled={turned >= last}><ChevronRightIcon /></IconButton>
+                </div>
+              )}
             </div>
           ) : (
             <div className={`book-spread${turned === 0 ? ' is-closed' : ''}`}>

@@ -325,6 +325,30 @@
   .book-scene canvas, .book-cover--loading { transition: none; }
   .book-scene.is-placeholder .book-cover--loading { animation: none; }
 }
+
+/* Full screen: the book fills the window, with its own page arrows */
+.book-scene-wrap.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: var(--color-page);
+}
+.book-scene-wrap.is-full .book-scene { height: 100%; border-radius: 0; }
+.book-scene-wrap.is-full .book-zoom { top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); }
+.book-full-nav {
+  position: absolute;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--color-surface) 85%, transparent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+}
 .book-scene.is-zoomed { touch-action: none; cursor: grab; }
 .book-scene.is-zoomed:active { cursor: grabbing; }
 
