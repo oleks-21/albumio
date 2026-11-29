@@ -30,6 +30,7 @@ import { hasWebGL, prefersReducedMotion } from './webgl';
 import SceneBoundary from './SceneBoundary';
 import { insideOf, lastSpread, leavesFor, sidesFor, spreadLabel, turnedFor } from './bookSpread';
 import { useResolvedScheme } from '../common/ColorModeToggle';
+import { bookDates } from './shelfOrder';
 
 const isEmpty = (page) => page.items.length === 0 && !page.strokes?.length;
 const MAX_ZOOM = 3;
@@ -249,6 +250,7 @@ export default function BookView({ bookId, onOpenAuth }) {
       <div className="book-reader">
         <div className="book-reader__main">
           <Typography variant="h1" sx={{ fontSize: { xs: '1.75rem', md: '2.25rem' } }}>{book.title.text}</Typography>
+          <Typography variant="body2" color="text.secondary">{bookDates(book)}</Typography>
           {castNote && <Alert severity="info" sx={{ my: 1 }} onClose={() => setCastNote('')}>{castNote}</Alert>}
           {cast && !castNote && <Typography variant="body2" color="text.secondary" role="status">Playing on your screen. Turn the pages here.</Typography>}
           {actionError && (

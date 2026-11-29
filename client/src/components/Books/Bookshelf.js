@@ -1,11 +1,18 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
+import TextField from '@mui/material/TextField';
+import InputAdornment from '@mui/material/InputAdornment';
+import IconButton from '@mui/material/IconButton';
+import Select from '@mui/material/Select';
+import MenuItem from '@mui/material/MenuItem';
 import AddIcon from '@mui/icons-material/Add';
+import SearchIcon from '@mui/icons-material/Search';
+import ClearIcon from '@mui/icons-material/Clear';
 import { prefetchBook, useBooks } from './useBooks';
 import BookDialog from './BookDialog';
 import BookView from './BookView';
@@ -16,12 +23,15 @@ import { loadBookFonts } from './pageLayout';
 import { hasWebGL, prefersReducedMotion } from './webgl';
 import SceneBoundary from './SceneBoundary';
 import { useResolvedScheme } from '../common/ColorModeToggle';
+import { SHELF_SORTS, bookDates, shelfView } from './shelfOrder';
 import './Books.css';
 
 // three.js loads only for browsers that can draw the 3D shelf.
 const ShelfScene = lazy(() => import('./ShelfScene'));
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const SORT_KEY = 'albumio.shelfSort';
+
 
 /**
  * /shelf shows the host's photo books on a 3D bookshelf (or a 2D grid
@@ -43,6 +53,16 @@ export default function Bookshelf({ onOpenAuth }) {
 function Shelf({ onOpenAuth }) {
   const navigate = useNavigate();
   const { books, error, load, create } = useBooks(true);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState(() => {
+    const saved = localStorage.getItem(SORT_KEY);
+    return SHELF_SORTS.some((o) => o.value === saved) ? saved : 'shelf';
+  });
+  const visible = useMemo(() => (books ? shelfView(books, { query, sort }) : null), [books, query, sort]);
+  const chooseSort = (value) => {
+    setSort(value);
+    localStorage.setItem(SORT_KEY, value);
+  };
   const [createOpen, setCreateOpen] = useState(false);
   const [webgl, setWebgl] = useState(hasWebGL);
   const { resolved } = useResolvedScheme();
@@ -78,23 +98,28 @@ function Shelf({ onOpenAuth }) {
         <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New book</Button>
       </div>
     );
+  } else if (visible.length === 0) {
+    body = <div className="book-state"><Typography>No books match “{query.trim()}”.</Typography><Button onClick={() => setQuery('')}>Show all books</Button></div>;
   } else if (webgl) {
     body = (
       <>
         <SceneBoundary onFail={fallBack}>
           <Suspense fallback={<div className="shelf-scene is-placeholder" aria-hidden="true" />}>
-            <ShelfScene books={books} onOpen={openBook} onPick={prefetchBook} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} onFail={fallBack} />
+            <ShelfScene books={visible} onOpen={openBook} onPick={prefetchBook} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} onFail={fallBack} />
           </Suspense>
         </SceneBoundary>
         {/* The scene is visual only; these links are the same books for keyboard and screen readers. */}
         <nav aria-labelledby="shelf-list-label" className="shelf-list">
           <Typography id="shelf-list-label" variant="subtitle2" component="h2">On your shelf</Typography>
           <ul aria-label="Your books">
-            {books.map((book) => (
+            {visible.map((book) => (
               <li key={book.id}>
-                <RouterLink to={`/shelf/${book.id}`} state={{ book }} aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`}>
+                <RouterLink to={`/shelf/${book.id}`} state={{ book }} aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`} aria-describedby={`dates-${book.id}`}>
                   <span className="shelf-list__dot" style={{ backgroundColor: book.coverColor }} aria-hidden="true" />
-                  {book.title.text}
+                  <span className="shelf-list__text">
+                    {book.title.text}
+                    <span className="shelf-list__dates" id={`dates-${book.id}`}>{bookDates(book)}</span>
+                  </span>
                 </RouterLink>
               </li>
             ))}
@@ -105,12 +130,13 @@ function Shelf({ onOpenAuth }) {
   } else {
     body = (
       <ul className="book-shelf" aria-label="Your books">
-        {books.map((book) => (
+        {visible.map((book) => (
           <li key={book.id} className="book-shelf__item">
-            <RouterLink to={`/shelf/${book.id}`} state={{ book }} className="book-shelf__link" aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`}>
+            <RouterLink to={`/shelf/${book.id}`} state={{ book }} className="book-shelf__link" aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`} aria-describedby={`dates-${book.id}`}>
               <BookCover book={book} />
               <span className="book-shelf__meta">{plural(book.pageCount, 'page')}</span>
             </RouterLink>
+            <span className="book-shelf__meta" id={`dates-${book.id}`}>{bookDates(book)}</span>
           </li>
         ))}
       </ul>
@@ -127,6 +153,31 @@ function Shelf({ onOpenAuth }) {
         {books?.length > 0 && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New book</Button>}
       </Box>
       {error && books && <Alert severity="warning" sx={{ mb: 2 }}>{error.message}</Alert>}
+      {books?.length > 0 && (
+        <div className="shelf-tools">
+          <TextField
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search books…"
+            size="small"
+            sx={{ flex: '1 1 220px', maxWidth: { sm: 360 }, '& .MuiOutlinedInput-root': { height: 40 } }}
+            slotProps={{
+              htmlInput: { 'aria-label': 'Search books by title', type: 'search' },
+              input: {
+                startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment>,
+                endAdornment: query ? (
+                  <InputAdornment position="end">
+                    <IconButton size="small" aria-label="Clear search" onClick={() => setQuery('')} edge="end"><ClearIcon fontSize="small" /></IconButton>
+                  </InputAdornment>
+                ) : null,
+              },
+            }}
+          />
+          <Select size="small" value={sort} onChange={(e) => chooseSort(e.target.value)} inputProps={{ 'aria-label': 'Sort books' }} sx={{ height: 40, minWidth: 170 }}>
+            {SHELF_SORTS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
+          </Select>
+        </div>
+      )}
       {body}
       <BookDialog
         open={createOpen}

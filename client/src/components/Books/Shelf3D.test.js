@@ -49,6 +49,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  localStorage.removeItem('albumio.shelfSort');
   store.dispatch(logout());
   jest.restoreAllMocks();
 });
@@ -158,7 +159,8 @@ test('plays the book on the paired screen, following the page turns', async () =
   fireEvent.click(await screen.findByRole('link', { name: 'Summer, 3 pages' }));
   await screen.findByTestId('book-scene');
   const casts = () => global.fetch.mock.calls
-    .filter(([url]) => new URL(url).pathname === '/api/cast/AbCdEfGhIjKlMnOpQrStUv')
+    // POSTs only: the top bar also checks (GET) that the screen is still paired.
+    .filter(([url, init]) => new URL(url).pathname === '/api/cast/AbCdEfGhIjKlMnOpQrStUv' && init?.method === 'POST')
     .map(([, init]) => ({ body: JSON.parse(init.body), auth: init.headers?.Authorization }));
 
   fireEvent.click(screen.getByRole('button', { name: 'Play on screen' }));
@@ -178,4 +180,30 @@ test('without a paired screen, it explains how to connect one', async () => {
   await screen.findByTestId('book-scene');
   fireEvent.click(screen.getByRole('button', { name: 'Play on screen' }));
   expect(screen.getByText(/No screen connected/)).toBeInTheDocument();
+});
+
+const shelfOrder = () => within(screen.getByRole('list', { name: 'Your books' })).getAllByRole('link').map((a) => a.getAttribute('aria-label'));
+
+test('searches the shelf by title', async () => {
+  renderShelf();
+  await screen.findByTestId('shelf-scene');
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search books by title' }), { target: { value: 'wint' } });
+  expect(shelfOrder()).toEqual(['Winter, 1 page']);
+  expect(screen.queryByRole('button', { name: '3D Summer', hidden: true })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search books by title' }), { target: { value: 'autumn' } });
+  expect(screen.getByText('No books match “autumn”.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Show all books' }));
+  expect(shelfOrder()).toHaveLength(2);
+});
+
+test('sorts the shelf and remembers the choice', async () => {
+  renderShelf();
+  await screen.findByTestId('shelf-scene');
+  expect(shelfOrder()).toEqual(['Summer, 3 pages', 'Winter, 1 page']);
+  // Each book says when it was made.
+  expect(screen.getByRole('link', { name: 'Summer, 3 pages' })).toHaveAccessibleDescription(/^Made /);
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort books' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Recently edited' }));
+  expect(localStorage.getItem('albumio.shelfSort')).toBe('edited');
 });
