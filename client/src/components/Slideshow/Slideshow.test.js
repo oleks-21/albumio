@@ -40,16 +40,17 @@ test('casting to a screen that isn’t checking in says so instead of claiming s
   expect(await screen.findByText(/screen isn’t responding/)).toBeInTheDocument();
 });
 
-test('disconnect unpairs the screen without a late clear re-pairing it', async () => {
+test('when the other device disconnected, casting says so and the phone forgets the screen', async () => {
   localStorage.setItem('albumio.castScreen', 'AbCdEfGhIjKlMnOpQrStUv');
+  global.fetch = jest.fn(async () => ({
+    ok: false,
+    status: 410,
+    json: async () => ({ error: { code: 'disconnected', message: 'The screens were disconnected. Scan the screen’s code again to reconnect.' } }),
+  }));
   render(<Slideshow images={images} onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'Play on connected screen' }));
-  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
-  fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
-  expect(await screen.findByText('Screen disconnected.')).toBeInTheDocument();
-  expect(global.fetch.mock.calls.map(([, init]) => init.method)).toEqual(['POST', 'DELETE']);
+  expect(await screen.findByText(/screens were disconnected/)).toBeInTheDocument();
   expect(localStorage.getItem('albumio.castScreen')).toBeNull();
-  expect(screen.queryByRole('button', { name: 'Disconnect' })).not.toBeInTheDocument();
 });
 
 test('the transition menu switches the stage animation', () => {

@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import Box from '@mui/material/Box';
@@ -8,7 +8,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import { tokens } from '../../theme';
 import { qrDataUrl } from '../Events/qrCard';
 import useImageStatus from '../common/useImageStatus';
-import { castPhoto, pairLink, pairScreen, readCastBook, readScreen, screenCode } from './cast';
+import { castPhoto, newScreenCode, pairLink, pairScreen, readCastBook, readScreen, screenCode, setDisplayPaired } from './cast';
 import SceneBoundary from '../Books/SceneBoundary';
 import { lastSpread } from '../Books/bookSpread';
 import { prefersReducedMotion } from '../Books/webgl';
@@ -145,7 +145,7 @@ function PairPhone({ code }) {
 
 /** Display side: shows a pairing QR code, then whatever the phone casts. */
 function Display() {
-  const [code] = useState(screenCode);
+  const [code, setCode] = useState(screenCode);
   const [qr, setQr] = useState('');
   const [screen, setScreen] = useState({ paired: false, photo: null });
 
@@ -158,6 +158,33 @@ function Display() {
     const t = setInterval(poll, POLL_MS);
     return () => { alive = false; clearInterval(t); };
   }, [code]);
+
+  // Tell the top bar while a phone is paired. When the pairing ends (either device
+  // disconnected), switch to a fresh code: the old one stays dead on the server.
+  const wasPaired = useRef(false);
+  useEffect(() => {
+    setDisplayPaired(screen.paired ? code : null);
+    if (screen.paired) wasPaired.current = true;
+    else if (wasPaired.current) {
+      wasPaired.current = false;
+      setScreen({ paired: false, photo: null });
+      setCode(newScreenCode());
+    }
+  }, [screen.paired, code]);
+  useEffect(() => () => setDisplayPaired(null), []);
+
+  // Moving the mouse lifts the top bar above the full-screen photo or book for a moment,
+  // so "Disconnect screens" stays reachable on this device too.
+  useEffect(() => {
+    let t;
+    const wake = () => {
+      document.body.classList.add('screen-awake');
+      clearTimeout(t);
+      t = setTimeout(() => document.body.classList.remove('screen-awake'), 3000);
+    };
+    window.addEventListener('pointermove', wake);
+    return () => { window.removeEventListener('pointermove', wake); clearTimeout(t); document.body.classList.remove('screen-awake'); };
+  }, []);
 
   const { photo } = screen;
   useEffect(() => { if (photo?.next) new Image().src = photo.next; }, [photo?.next]);

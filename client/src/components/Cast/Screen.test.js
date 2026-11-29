@@ -66,3 +66,20 @@ test('the display shows a cast photo book in 3D and follows the phone\u2019s pag
   expect(global.fetch.mock.calls.filter(([url]) => url.endsWith('/book'))).toHaveLength(1);
   jest.useRealTimers();
 });
+
+test('after a disconnect the display switches to a fresh code, so the old one stays dead', async () => {
+  jest.useFakeTimers();
+  sessionStorage.setItem('albumio.screenCode', 'OldCodeOldCodeOldCode1');
+  global.crypto = { randomUUID: () => 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee' }; // jsdom has none
+  let paired = true;
+  global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ paired, photo: null }) }));
+  render(<MemoryRouter initialEntries={['/screen']}><Screen /></MemoryRouter>);
+  expect(await screen.findByText('Phone connected')).toBeInTheDocument();
+
+  paired = false; // the phone (or this display) disconnected
+  await act(async () => { jest.advanceTimersByTime(1500); });
+  expect(await screen.findByText('Connect this screen')).toBeInTheDocument();
+  expect(sessionStorage.getItem('albumio.screenCode')).toBe('aaaaaaaabbbbccccddddeeeeeeeeeeee');
+  expect(global.fetch.mock.calls.at(-1)[0]).toMatch(/aaaaaaaabbbbccccddddeeeeeeeeeeee$/);
+  jest.useRealTimers();
+});

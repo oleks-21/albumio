@@ -200,3 +200,8 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* Cast display (/screen): while the mouse moves, the app header sits above the full-screen photo or book. */
+body.screen-awake header.MuiAppBar-root { z-index: 1400; }
+body.screen-awake .slideshow,
+body.screen-awake .book-scene-wrap { cursor: auto !important; }

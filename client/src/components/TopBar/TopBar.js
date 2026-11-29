@@ -19,6 +19,8 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import LogoutIcon from '@mui/icons-material/Logout';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import CastIcon from '@mui/icons-material/Cast';
+import CastConnectedIcon from '@mui/icons-material/CastConnected';
+import { disconnectScreens, forgetScreen, isStillPaired, pairedScreen, useCastConnection } from '../Cast/cast';
 import Tooltip from '@mui/material/Tooltip';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/store';
@@ -54,6 +56,17 @@ export default function TopBar({ onOpenAuth }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
+  const cast = useCastConnection(); // { role: 'phone' | 'display', code } while connected
+
+  // The phone learns about a disconnect made on the display when it next changes page.
+  useEffect(() => {
+    if (cast?.role !== 'phone') return undefined;
+    let alive = true;
+    isStillPaired(cast.code).then((paired) => {
+      if (alive && !paired && pairedScreen() === cast.code) forgetScreen();
+    }, () => {}); // offline: keep the pairing
+    return () => { alive = false; };
+  }, [cast?.role, cast?.code, location.pathname]);
   const [name, setName] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [accountAnchor, setAccountAnchor] = useState(null);
@@ -176,15 +189,25 @@ export default function TopBar({ onOpenAuth }) {
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
             <ColorModeToggle sx={{ display: guestChrome ? 'inline-flex' : { xs: 'none', md: 'inline-flex' } }} />
             {!guestChrome && (
-              <Tooltip title="Connect a screen">
-                <IconButton
-                  component={RouterLink}
-                  to="/screen"
-                  aria-label="Connect a screen"
-                  sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: tokens.text, width: 44, height: 44 }}
-                >
-                  <CastIcon />
-                </IconButton>
+              <Tooltip title={cast ? 'Disconnect screens' : 'Connect a screen'}>
+                {cast ? (
+                  <IconButton
+                    onClick={disconnectScreens}
+                    aria-label="Disconnect screens"
+                    sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: tokens.text, width: 44, height: 44 }}
+                  >
+                    <CastConnectedIcon />
+                  </IconButton>
+                ) : (
+                  <IconButton
+                    component={RouterLink}
+                    to="/screen"
+                    aria-label="Connect a screen"
+                    sx={{ display: { xs: 'none', sm: 'inline-flex' }, color: tokens.text, width: 44, height: 44 }}
+                  >
+                    <CastIcon />
+                  </IconButton>
+                )}
               </Tooltip>
             )}
             {guestChrome ? null : isLoggedIn ? (
@@ -290,9 +313,15 @@ export default function TopBar({ onOpenAuth }) {
               <ListItemText primary={link.label} />
             </ListItemButton>
           ))}
-          <ListItemButton component={RouterLink} to="/screen" onClick={() => setDrawerOpen(false)} sx={{ minHeight: 48 }}>
-            <ListItemText primary="Connect a screen" />
-          </ListItemButton>
+          {cast ? (
+            <ListItemButton onClick={() => { disconnectScreens(); setDrawerOpen(false); }} sx={{ minHeight: 48 }}>
+              <ListItemText primary="Disconnect screens" />
+            </ListItemButton>
+          ) : (
+            <ListItemButton component={RouterLink} to="/screen" onClick={() => setDrawerOpen(false)} sx={{ minHeight: 48 }}>
+              <ListItemText primary="Connect a screen" />
+            </ListItemButton>
+          )}
         </List>
         <Divider />
         <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>

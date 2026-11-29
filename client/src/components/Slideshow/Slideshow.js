@@ -19,7 +19,7 @@ import AnimationIcon from '@mui/icons-material/Animation';
 import CastIcon from '@mui/icons-material/Cast';
 import CastConnectedIcon from '@mui/icons-material/CastConnected';
 import { thumbUrl } from '../Album/PhotoCard';
-import { castPhoto, disconnectScreen, forgetScreen, pairedScreen } from '../Cast/cast';
+import { castPhoto, pairedScreen } from '../Cast/cast';
 import { viewerTheme, tokens } from '../../theme';
 import useImageStatus from '../common/useImageStatus';
 import './Slideshow.css';
@@ -123,14 +123,6 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
     setCastNote('');
   };
 
-  const disconnect = () => {
-    forgetScreen();
-    disconnectScreen(screen).catch(() => {}); // the phone has forgotten it either way
-    setCasting(false);
-    setScreen(null);
-    setCastNote('Screen disconnected.');
-  };
-
   // Keep the current thumbnail in view in the jump strip.
   useEffect(() => {
     stripRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center', behavior: 'smooth' });
@@ -231,11 +223,6 @@ export default function Slideshow({ images, scopeLabel = 'all photos', onClose, 
             <Typography variant="body2" sx={{ color: tokens.viewerTextSecondary }} noWrap>
               {castNote || (casting ? `Playing on screen · ${scopeLabel}` : `Slideshow · ${scopeLabel}`)}
             </Typography>
-            {screen && (
-              <Button size="small" onClick={disconnect} sx={{ ml: 'auto', flexShrink: 0, color: tokens.viewerText }}>
-                Disconnect
-              </Button>
-            )}
           </div>
 
           <div className={`slideshow__stage slideshow__stage--${transition}`} key={index} aria-live={playing ? 'off' : 'polite'}>
