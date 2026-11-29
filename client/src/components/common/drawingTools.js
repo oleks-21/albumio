@@ -20,6 +20,27 @@ export const GUIDES = { off: [], thirds: [100 / 3, 200 / 3], grid: [25, 50, 75],
 
 export const toolLabelSx = { fontSize: '0.875rem', fontWeight: 600, color: tokens.text, mb: 0.5, display: 'block' };
 
+/**
+ * A toggle button group laid out as a wrapping grid of separate buttons, so
+ * option lists fit narrow panels without cutting labels off. `min` is the
+ * smallest button width.
+ */
+export const wrapGroupSx = (min = 84) => ({
+  display: 'grid',
+  gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`,
+  gap: 0.75,
+  '& .MuiToggleButtonGroup-grouped, & .MuiToggleButtonGroup-grouped.MuiToggleButtonGroup-middleButton, & .MuiToggleButtonGroup-grouped.MuiToggleButtonGroup-lastButton': {
+    m: 0,
+    border: 1,
+    borderColor: 'divider',
+    borderRadius: 1,
+    textTransform: 'none',
+    px: 1,
+    gap: 0.75,
+  },
+  '& .MuiToggleButtonGroup-grouped.Mui-selected': { borderColor: 'primary.main' },
+});
+
 /** Guide lines over whatever positioned element contains them. */
 export function Guides({ lines }) {
   if (!lines.length) return null;
@@ -90,12 +111,12 @@ export function BrushControls({
           exclusive
           onChange={(_, v) => { if (v) onStrokeType(v); }}
           size="small"
-          fullWidth
           disabled={eraser}
           aria-labelledby="stroke-type-label"
+          sx={wrapGroupSx(76)}
         >
           {Object.entries(STROKE_TYPES).map(([key, cfg]) => (
-            <ToggleButton key={key} value={key} sx={{ textTransform: 'none', fontSize: '0.8125rem' }}>{cfg.label}</ToggleButton>
+            <ToggleButton key={key} value={key} sx={{ fontSize: '0.8125rem' }}>{cfg.label}</ToggleButton>
           ))}
         </ToggleButtonGroup>
       </Box>
