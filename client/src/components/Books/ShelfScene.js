@@ -122,10 +122,10 @@ function CameraRig({ width, height, focus }) {
 /**
  * The 3D bookshelf. Purely visual for assistive tech (the page lists the
  * same books as links); pointer users click a book to pull it out and open
- * it. `onOpen(id)` runs once the opening animation has played (immediately
+ * it. `onPick(id)` runs on the click (to start loading the book) and `onOpen(id)` once the opening animation has played (immediately
  * with reduced motion).
  */
-export default function ShelfScene({ books, onOpen, reducedMotion = false, dark = false, onFail }) {
+export default function ShelfScene({ books, onOpen, onPick, reducedMotion = false, dark = false, onFail }) {
   const [openingId, setOpeningId] = useState(null);
   const [fontsReady, setFontsReady] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -158,6 +158,7 @@ export default function ShelfScene({ books, onOpen, reducedMotion = false, dark 
 
   const pick = (id) => {
     if (openingId) return;
+    onPick?.(id);
     if (reducedMotion) {
       onOpen(id);
       return;

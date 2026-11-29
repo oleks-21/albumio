@@ -11,6 +11,7 @@ import { PAGE_RATIO, loadBookFonts } from './pageLayout';
 import { thumbUrl } from '../Album/PhotoCard';
 import { watchContextLoss } from './SceneBoundary';
 import { Lights } from './ShelfScene';
+import { BookCover } from './BookArt';
 
 const PAGE_W = 1;
 const PAGE_H = PAGE_W * PAGE_RATIO;
@@ -236,6 +237,8 @@ export default function BookScene({ book, turned, photos, onStep, zoom = 1, onZo
   const drag = useRef(null);
   const pan = useRef({ x: 0, y: 0 });
   const invalidate = useRef(() => {});
+  // The flat cover shows until the first frame is drawn, then the canvas fades in over it.
+  const [ready, setReady] = useState(false);
 
   const fixed = useMemo(() => ({
     cover: coverTexture(book),
@@ -279,7 +282,7 @@ export default function BookScene({ book, turned, photos, onStep, zoom = 1, onZo
 
   return (
     <div
-      className={`book-scene${zoom > 1 ? ' is-zoomed' : ''}`}
+      className={`book-scene${zoom > 1 ? ' is-zoomed' : ''}${ready ? ' is-ready' : ''}`}
       ref={wrap}
       aria-hidden="true"
       onPointerDown={(e) => {
@@ -307,6 +310,7 @@ export default function BookScene({ book, turned, photos, onStep, zoom = 1, onZo
       }}
       onPointerCancel={() => { drag.current = null; }}
     >
+      <BookCover book={book} className="book-cover--loading" />
       <Canvas
         frameloop="demand"
         dpr={[1, 2]}
@@ -314,6 +318,8 @@ export default function BookScene({ book, turned, photos, onStep, zoom = 1, onZo
         onCreated={(state) => {
           invalidate.current = state.invalidate;
           watchContextLoss(onFail)(state);
+          // Two frames on, the first render (and its shader compile) is on screen.
+          requestAnimationFrame(() => requestAnimationFrame(() => setReady(true)));
         }}
       >
         <Lights dark={dark} sky={1} keyPosition={[0.5, 1.5, 3]} />

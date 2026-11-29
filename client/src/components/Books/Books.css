@@ -302,7 +302,29 @@
   cursor: pointer;
   user-select: none;
 }
-.book-scene.is-placeholder { background: var(--color-shimmer); }
+.book-scene { position: relative; container-type: size; }
+.book-scene canvas { opacity: 0; transition: opacity 450ms ease-out; }
+.book-scene.is-ready canvas { opacity: 1; }
+.book-scene.is-placeholder:empty { background: var(--color-shimmer); }
+/* The flat cover where the closed 3D book appears (centered, about as tall), shown until it's drawn */
+.book-cover--loading {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(63cqh, 45cqw);
+  /* A % padding here would be of the scene's width, shrinking the title's container */
+  padding: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 450ms ease-out;
+}
+.book-scene.is-ready .book-cover--loading { opacity: 0; }
+.book-scene.is-placeholder .book-cover--loading { animation: book-rise 300ms ease-out both; }
+@keyframes book-rise { from { opacity: 0; transform: translate(-50%, -46%); } }
+@media (prefers-reduced-motion: reduce) {
+  .book-scene canvas, .book-cover--loading { transition: none; }
+  .book-scene.is-placeholder .book-cover--loading { animation: none; }
+}
 .book-scene.is-zoomed { touch-action: none; cursor: grab; }
 .book-scene.is-zoomed:active { cursor: grabbing; }
 

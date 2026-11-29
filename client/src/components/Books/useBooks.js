@@ -4,6 +4,23 @@ import { bookApi } from './bookApi';
 
 const TRY_AGAIN = 'This book was changed in another tab, so we loaded the latest version. Try again.';
 
+// A book fetched while the shelf's opening animation plays, picked up by useBook.
+const prefetched = new Map(); // id → { at, request }
+const PREFETCH_MS = 10000;
+
+/** Starts loading a book the host is about to open. */
+export function prefetchBook(id) {
+  const request = bookApi.get(id);
+  request.catch(() => {}); // useBook reports the failure (or retries) when it takes the request
+  prefetched.set(id, { at: Date.now(), request });
+}
+
+function takePrefetched(id) {
+  const entry = prefetched.get(id);
+  prefetched.delete(id);
+  return entry && Date.now() - entry.at < PREFETCH_MS ? entry.request : null;
+}
+
 /** The shelf: the signed-in host's books in shelf order. */
 export function useBooks(enabled) {
   const [books, setBooks] = useState(null);
@@ -44,7 +61,7 @@ export function useBook(bookId, enabled) {
   const load = useCallback(async () => {
     if (!enabled) return;
     try {
-      setBook(await bookApi.get(bookId));
+      setBook(await (takePrefetched(bookId) || bookApi.get(bookId)));
       setError(null);
     } catch (err) {
       setError(err);

@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
@@ -34,6 +34,13 @@ const PageEditor = lazy(() => import('./PageEditor'));
 // The 3D book (three.js) loads only where WebGL works; elsewhere the 2D page shows.
 const BookScene = lazy(() => import('./BookScene'));
 
+// Stands in for the 3D book while it loads: the cover where the closed book will appear.
+const scenePlaceholder = (book) => (
+  <div className="book-scene is-placeholder" aria-hidden="true">
+    {book && <BookCover book={book} className="book-cover--loading" />}
+  </div>
+);
+
 /**
  * One open book, shown a spread at a time from the front cover: turn the
  * pages, edit either side of the spread (the inside cover too), add and
@@ -41,6 +48,9 @@ const BookScene = lazy(() => import('./BookScene'));
  */
 export default function BookView({ bookId, onOpenAuth }) {
   const navigate = useNavigate();
+  // The shelf passes its copy of the book, so the title and cover show while the rest loads.
+  const shelfCopy = useLocation().state?.book;
+  const preview = shelfCopy?.id === bookId ? shelfCopy : null;
   const email = useSelector((state) => state.user.email);
   const { images } = useLibraryImages(email);
   const photos = useMemo(() => new Map(images.map((img) => [img.name, img.url])), [images]);
@@ -97,7 +107,24 @@ export default function BookView({ bookId, onOpenAuth }) {
       </div>
     );
   }
-  if (!book) return <div className="book-page-wrap"><div className="book-reader is-placeholder" aria-busy="true" aria-label="Loading book" /></div>;
+  if (!book) {
+    return (
+      <div className="book-page-wrap">
+        <div className="book-bar">
+          <Button component={RouterLink} to="/shelf" startIcon={<ArrowBackIcon />}>Your books</Button>
+          {/* Holds the actions' space so the book doesn't jump down when they arrive */}
+          <div className="book-bar__actions" style={{ visibility: 'hidden' }} aria-hidden="true">
+            <Button tabIndex={-1} startIcon={<EditOutlinedIcon />}>Edit book</Button>
+            <Button tabIndex={-1} startIcon={<DeleteOutlineIcon />}>Delete book</Button>
+          </div>
+        </div>
+        <div className="book-reader__main" aria-busy="true" aria-label="Loading book">
+          {preview && <Typography variant="h1" sx={{ fontSize: { xs: '1.75rem', md: '2.25rem' } }}>{preview.title.text}</Typography>}
+          {scenePlaceholder(preview)}
+        </div>
+      </div>
+    );
+  }
 
   const sides = sidesFor(leavesFor(count), turned);
   const inView = sides.filter(Number.isInteger);
@@ -171,7 +198,7 @@ export default function BookView({ bookId, onOpenAuth }) {
           {webgl ? (
             <div className="book-scene-wrap">
               <SceneBoundary onFail={() => setWebgl(false)}>
-                <Suspense fallback={<div className="book-scene is-placeholder" aria-hidden="true" />}>
+                <Suspense fallback={scenePlaceholder(book)}>
                   <BookScene
                     book={book}
                     turned={turned}

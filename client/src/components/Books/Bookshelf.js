@@ -6,7 +6,7 @@ import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
 import AddIcon from '@mui/icons-material/Add';
-import { useBooks } from './useBooks';
+import { prefetchBook, useBooks } from './useBooks';
 import BookDialog from './BookDialog';
 import BookView from './BookView';
 import { BookCover } from './BookArt';
@@ -47,7 +47,10 @@ function Shelf({ onOpenAuth }) {
   const [webgl, setWebgl] = useState(hasWebGL);
   const { resolved } = useResolvedScheme();
   const fallBack = useCallback(() => setWebgl(false), []);
-  const openBook = useCallback((id) => navigate(`/shelf/${id}`), [navigate]);
+  // The shelf's copy of the book lets the reader show its cover while the full book loads.
+  const openBook = useCallback((id) => navigate(`/shelf/${id}`, { state: { book: books?.find((b) => b.id === id) } }), [navigate, books]);
+  // The reader's 3D code downloads while the host browses the shelf.
+  useEffect(() => { if (webgl) import('./BookScene').catch(() => {}); }, [webgl]);
 
   if (error?.status === 401) {
     return <div className="book-page-wrap"><HostSignInPrompt onOpenAuth={onOpenAuth} feature="photo books" /></div>;
@@ -80,7 +83,7 @@ function Shelf({ onOpenAuth }) {
       <>
         <SceneBoundary onFail={fallBack}>
           <Suspense fallback={<div className="shelf-scene is-placeholder" aria-hidden="true" />}>
-            <ShelfScene books={books} onOpen={openBook} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} onFail={fallBack} />
+            <ShelfScene books={books} onOpen={openBook} onPick={prefetchBook} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} onFail={fallBack} />
           </Suspense>
         </SceneBoundary>
         {/* The scene is visual only; these links are the same books for keyboard and screen readers. */}
@@ -89,7 +92,7 @@ function Shelf({ onOpenAuth }) {
           <ul aria-label="Your books">
             {books.map((book) => (
               <li key={book.id}>
-                <RouterLink to={`/shelf/${book.id}`} aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`}>
+                <RouterLink to={`/shelf/${book.id}`} state={{ book }} aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`}>
                   <span className="shelf-list__dot" style={{ backgroundColor: book.coverColor }} aria-hidden="true" />
                   {book.title.text}
                 </RouterLink>
@@ -104,7 +107,7 @@ function Shelf({ onOpenAuth }) {
       <ul className="book-shelf" aria-label="Your books">
         {books.map((book) => (
           <li key={book.id} className="book-shelf__item">
-            <RouterLink to={`/shelf/${book.id}`} className="book-shelf__link" aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`}>
+            <RouterLink to={`/shelf/${book.id}`} state={{ book }} className="book-shelf__link" aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`}>
               <BookCover book={book} />
               <span className="book-shelf__meta">{plural(book.pageCount, 'page')}</span>
             </RouterLink>

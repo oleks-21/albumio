@@ -7,9 +7,9 @@ import store, { login, logout } from '../../store/store';
 // Pretend the browser has WebGL, and stand in for the three.js scene (jsdom
 // can't draw it) with buttons that call its `onOpen` like a click would.
 jest.mock('./webgl', () => ({ hasWebGL: () => true, prefersReducedMotion: () => false }));
-jest.mock('./ShelfScene', () => ({ __esModule: true, default: ({ books, onOpen }) => (
+jest.mock('./ShelfScene', () => ({ __esModule: true, default: ({ books, onOpen, onPick }) => (
   <div data-testid="shelf-scene" aria-hidden="true">
-    {books.map((b) => <button key={b.id} type="button" onClick={() => onOpen(b.id)}>{`3D ${b.title.text}`}</button>)}
+    {books.map((b) => <button key={b.id} type="button" onClick={() => { onPick(b.id); onOpen(b.id); }}>{`3D ${b.title.text}`}</button>)}
   </div>
 ) }));
 
@@ -72,8 +72,8 @@ test('shows the 3D shelf with the same books as accessible links', async () => {
 test('picking a book in the scene opens it', async () => {
   renderShelf();
   fireEvent.click(await screen.findByRole('button', { name: '3D Summer', hidden: true }));
-  expect(await screen.findByRole('heading', { name: 'Summer' })).toBeInTheDocument();
-  expect(screen.getByText('Front cover')).toBeInTheDocument();
+  expect(await screen.findByText('Front cover')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Summer' })).toBeInTheDocument();
 });
 
 test('the open book is drawn in 3D and taps, buttons and keys move through it', async () => {
@@ -111,4 +111,22 @@ test('zooms the open book in and out', async () => {
   expect(screen.getByRole('button', { name: 'Zoom in' })).toBeDisabled();
   fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
   expect(scene).toHaveAttribute('data-zoom', '2');
+});
+
+test('while the picked book loads, its title and cover show, from one request', async () => {
+  renderShelf();
+  const shelfFetch = global.fetch;
+  let finish;
+  global.fetch = jest.fn((url) => (new URL(url).pathname === '/api/books/book1234'
+    ? new Promise((resolve) => { finish = () => resolve(shelfFetch(url)); })
+    : shelfFetch(url)));
+  fireEvent.click(await screen.findByRole('button', { name: '3D Summer', hidden: true }));
+  const loading = await screen.findByLabelText('Loading book');
+  // The heading, and the title on the cover.
+  expect(within(loading).getByRole('heading', { name: 'Summer' })).toBeInTheDocument();
+  expect(within(loading).getAllByText('Summer')).toHaveLength(2);
+  finish();
+  expect(await screen.findByText('Front cover')).toBeInTheDocument();
+  // The request made on the click is the one the reader used.
+  expect(global.fetch.mock.calls.filter(([url]) => new URL(url).pathname === '/api/books/book1234')).toHaveLength(1);
 });
