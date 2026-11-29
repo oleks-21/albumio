@@ -10,6 +10,8 @@ const page = (id, pageId) => `${base(id)}/pages/${encodeURIComponent(pageId)}`;
  */
 export const bookApi = {
   list: () => hostJson('/api/books', { fallback: 'We couldn’t load your books.' }).then((b) => b.books),
+  reorder: (ids) =>
+    hostJson('/api/books/order', { method: 'PUT', json: { ids }, fallback: 'Could not rearrange your books.' }).then((b) => b.books),
   create: (fields) =>
     hostJson('/api/books', { method: 'POST', json: fields, fallback: 'Could not create the book.' }).then((b) => b.book),
   get: (id) => hostJson(base(id), { fallback: 'We couldn’t load this book.' }).then((b) => b.book),

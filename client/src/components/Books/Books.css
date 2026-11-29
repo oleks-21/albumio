@@ -257,13 +257,20 @@
 }
 
 .shelf-scene.is-placeholder { background: var(--color-shimmer); }
-/* Search and sort above the shelf */
+/* Holding a book on touch must not select text or open the callout */
+.shelf-scene { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.shelf-scene.is-dragging { cursor: grabbing !important; }
+
+/* Search, sort and the rearranging hint above the shelf */
 .shelf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 16px; }
+.shelf-tools__hint { flex: 1 1 100%; }
 
 .shelf-list li { display: inline-flex; align-items: center; gap: 2px; }
 .shelf-list__text { display: flex; flex-direction: column; line-height: 1.25; }
 .shelf-list__dates { font-size: 0.75rem; color: var(--color-text-secondary); }
-
+.shelf-move { display: inline-flex; }
+.book-shelf__item[draggable='true'] { cursor: grab; }
+.book-shelf__item.is-dragging { opacity: 0.4; }
 
 .shelf-list { margin-top: 16px; }
 .shelf-list ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }

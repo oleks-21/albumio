@@ -13,6 +13,8 @@ import MenuItem from '@mui/material/MenuItem';
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import ClearIcon from '@mui/icons-material/Clear';
+import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import { prefetchBook, useBooks } from './useBooks';
 import BookDialog from './BookDialog';
 import BookView from './BookView';
@@ -23,7 +25,7 @@ import { loadBookFonts } from './pageLayout';
 import { hasWebGL, prefersReducedMotion } from './webgl';
 import SceneBoundary from './SceneBoundary';
 import { useResolvedScheme } from '../common/ColorModeToggle';
-import { SHELF_SORTS, bookDates, shelfView } from './shelfOrder';
+import { SHELF_SORTS, bookDates, moveTo, shelfView } from './shelfOrder';
 import './Books.css';
 
 // three.js loads only for browsers that can draw the 3D shelf.
@@ -32,6 +34,21 @@ const ShelfScene = lazy(() => import('./ShelfScene'));
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const SORT_KEY = 'albumio.shelfSort';
 
+/** Arrow buttons that move a book one place along the shelf: the keyboard way to rearrange. */
+function MoveButtons({ book, ids, onMove }) {
+  const at = ids.indexOf(book.id);
+  const title = book.title.text;
+  return (
+    <span className="shelf-move">
+      <IconButton size="small" aria-label={`Move “${title}” earlier`} disabled={at === 0} onClick={() => onMove(moveTo(ids, book.id, at - 1))}>
+        <ChevronLeftIcon fontSize="small" />
+      </IconButton>
+      <IconButton size="small" aria-label={`Move “${title}” later`} disabled={at === ids.length - 1} onClick={() => onMove(moveTo(ids, book.id, at + 1))}>
+        <ChevronRightIcon fontSize="small" />
+      </IconButton>
+    </span>
+  );
+}
 
 /**
  * /shelf shows the host's photo books on a 3D bookshelf (or a 2D grid
@@ -52,13 +69,26 @@ export default function Bookshelf({ onOpenAuth }) {
 
 function Shelf({ onOpenAuth }) {
   const navigate = useNavigate();
-  const { books, error, load, create } = useBooks(true);
+  const { books, error, load, create, reorder } = useBooks(true);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState(() => {
     const saved = localStorage.getItem(SORT_KEY);
     return SHELF_SORTS.some((o) => o.value === saved) ? saved : 'shelf';
   });
+  const [moveError, setMoveError] = useState(null);
+  const [dragId, setDragId] = useState(null); // the 2D grid's book being dragged
   const visible = useMemo(() => (books ? shelfView(books, { query, sort }) : null), [books, query, sort]);
+  const ids = useMemo(() => books?.map((b) => b.id) || [], [books]);
+  // Rearranging works on the whole shelf in its own order, so not while sorted or searching.
+  const canReorder = sort === 'shelf' && !query.trim() && ids.length > 1;
+  const rearrange = useCallback(async (next) => {
+    setMoveError(null);
+    try {
+      await reorder(next);
+    } catch (err) {
+      setMoveError(err);
+    }
+  }, [reorder]);
   const chooseSort = (value) => {
     setSort(value);
     localStorage.setItem(SORT_KEY, value);
@@ -105,7 +135,7 @@ function Shelf({ onOpenAuth }) {
       <>
         <SceneBoundary onFail={fallBack}>
           <Suspense fallback={<div className="shelf-scene is-placeholder" aria-hidden="true" />}>
-            <ShelfScene books={visible} onOpen={openBook} onPick={prefetchBook} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} onFail={fallBack} />
+            <ShelfScene books={visible} onOpen={openBook} onPick={prefetchBook} onReorder={canReorder ? rearrange : undefined} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} onFail={fallBack} />
           </Suspense>
         </SceneBoundary>
         {/* The scene is visual only; these links are the same books for keyboard and screen readers. */}
@@ -121,6 +151,7 @@ function Shelf({ onOpenAuth }) {
                     <span className="shelf-list__dates" id={`dates-${book.id}`}>{bookDates(book)}</span>
                   </span>
                 </RouterLink>
+                {canReorder && <MoveButtons book={book} ids={ids} onMove={rearrange} />}
               </li>
             ))}
           </ul>
@@ -131,12 +162,25 @@ function Shelf({ onOpenAuth }) {
     body = (
       <ul className="book-shelf" aria-label="Your books">
         {visible.map((book) => (
-          <li key={book.id} className="book-shelf__item">
-            <RouterLink to={`/shelf/${book.id}`} state={{ book }} className="book-shelf__link" aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`} aria-describedby={`dates-${book.id}`}>
+          <li
+            key={book.id}
+            className={`book-shelf__item${dragId === book.id ? ' is-dragging' : ''}`}
+            draggable={canReorder}
+            onDragStart={(e) => { e.dataTransfer.setData('text/plain', book.id); setDragId(book.id); }}
+            onDragEnd={() => setDragId(null)}
+            onDragOver={(e) => { if (dragId) e.preventDefault(); }}
+            onDrop={(e) => {
+              e.preventDefault();
+              if (dragId && dragId !== book.id) rearrange(moveTo(ids, dragId, ids.indexOf(book.id)));
+              setDragId(null);
+            }}
+          >
+            <RouterLink to={`/shelf/${book.id}`} state={{ book }} className="book-shelf__link" aria-label={`${book.title.text}, ${plural(book.pageCount, 'page')}`} aria-describedby={`dates-${book.id}`} draggable={false}>
               <BookCover book={book} />
               <span className="book-shelf__meta">{plural(book.pageCount, 'page')}</span>
             </RouterLink>
             <span className="book-shelf__meta" id={`dates-${book.id}`}>{bookDates(book)}</span>
+            {canReorder && <MoveButtons book={book} ids={ids} onMove={rearrange} />}
           </li>
         ))}
       </ul>
@@ -153,6 +197,7 @@ function Shelf({ onOpenAuth }) {
         {books?.length > 0 && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New book</Button>}
       </Box>
       {error && books && <Alert severity="warning" sx={{ mb: 2 }}>{error.message}</Alert>}
+      {moveError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setMoveError(null)}>{moveError.message}</Alert>}
       {books?.length > 0 && (
         <div className="shelf-tools">
           <TextField
@@ -176,6 +221,10 @@ function Shelf({ onOpenAuth }) {
           <Select size="small" value={sort} onChange={(e) => chooseSort(e.target.value)} inputProps={{ 'aria-label': 'Sort books' }} sx={{ height: 40, minWidth: 170 }}>
             {SHELF_SORTS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
           </Select>
+          <Typography variant="body2" color="text.secondary" className="shelf-tools__hint">
+            {canReorder && (webgl ? 'Drag a book to move it (on touch screens, hold it first).' : 'Drag a book to move it.')}
+            {!canReorder && ids.length > 1 && (query.trim() ? 'Clear the search to rearrange books.' : 'Choose “Your order” to rearrange books.')}
+          </Typography>
         </div>
       )}
       {body}

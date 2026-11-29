@@ -44,7 +44,21 @@ export function useBooks(enabled) {
     return book;
   }, []);
 
-  return { books, error, load, create };
+  /** Rearranges the shelf right away; if the server says no, the shelf goes back and the error is thrown. */
+  const reorder = useCallback(async (ids) => {
+    const before = books;
+    const byId = new Map(books.map((b) => [b.id, b]));
+    setBooks(ids.map((id) => byId.get(id)));
+    try {
+      setBooks(await bookApi.reorder(ids));
+    } catch (err) {
+      setBooks(before);
+      if (err.code === 'shelf_changed') load();
+      throw err;
+    }
+  }, [books, load]);
+
+  return { books, error, load, create, reorder };
 }
 
 /**

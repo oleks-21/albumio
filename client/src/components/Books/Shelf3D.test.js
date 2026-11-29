@@ -38,9 +38,10 @@ beforeAll(() => {
 beforeEach(() => {
   store.dispatch(login({ email: 'bea@example.com', token: 'albh_payload.signature', expiresAt: Date.now() + 3600000 }));
   const books = [book('book1234', 'Summer', 3), book('book5678', 'Winter')];
-  global.fetch = jest.fn((url) => {
+  global.fetch = jest.fn((url, init) => {
     const { pathname } = new URL(url);
     if (pathname === '/api/features') return json({ books: true });
+    if (pathname === '/api/books/order') return json({ books: JSON.parse(init.body).ids.map((id) => books.find((b) => b.id === id)) });
     if (pathname === '/api/books') return json({ books });
     if (pathname === '/api/books/book1234') return json({ book: books[0] });
     if (pathname === '/api/my-images') return json([]);
@@ -190,13 +191,14 @@ test('searches the shelf by title', async () => {
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search books by title' }), { target: { value: 'wint' } });
   expect(shelfOrder()).toEqual(['Winter, 1 page']);
   expect(screen.queryByRole('button', { name: '3D Summer', hidden: true })).not.toBeInTheDocument();
+  expect(screen.getByText('Clear the search to rearrange books.')).toBeInTheDocument();
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search books by title' }), { target: { value: 'autumn' } });
   expect(screen.getByText('No books match “autumn”.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Show all books' }));
   expect(shelfOrder()).toHaveLength(2);
 });
 
-test('sorts the shelf and remembers the choice', async () => {
+test('sorts the shelf, remembers the choice, and only rearranges in your own order', async () => {
   renderShelf();
   await screen.findByTestId('shelf-scene');
   expect(shelfOrder()).toEqual(['Summer, 3 pages', 'Winter, 1 page']);
@@ -206,4 +208,27 @@ test('sorts the shelf and remembers the choice', async () => {
   fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort books' }));
   fireEvent.click(screen.getByRole('option', { name: 'Recently edited' }));
   expect(localStorage.getItem('albumio.shelfSort')).toBe('edited');
+  expect(screen.queryByRole('button', { name: /Move “Summer”/ })).not.toBeInTheDocument();
+  expect(screen.getByText('Choose “Your order” to rearrange books.')).toBeInTheDocument();
+
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Sort books' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Your order' }));
+  expect(screen.getByRole('button', { name: 'Move “Summer” earlier' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Move “Summer” later' }));
+  expect(shelfOrder()).toEqual(['Winter, 1 page', 'Summer, 3 pages']);
+  const put = global.fetch.mock.calls.find(([url]) => new URL(url).pathname === '/api/books/order');
+  expect(put[1].method).toBe('PUT');
+  expect(JSON.parse(put[1].body)).toEqual({ ids: ['book5678', 'book1234'] });
+});
+
+test('a move the server refuses puts the shelf back and says why', async () => {
+  renderShelf();
+  await screen.findByTestId('shelf-scene');
+  const shelfFetch = global.fetch;
+  global.fetch = jest.fn((url, init) => (new URL(url).pathname === '/api/books/order'
+    ? json({ error: { code: 'shelf_changed', message: 'Your shelf changed in another tab. Reload to continue.' } }, 409)
+    : shelfFetch(url, init)));
+  fireEvent.click(screen.getByRole('button', { name: 'Move “Winter” earlier' }));
+  expect(await screen.findByText('Your shelf changed in another tab. Reload to continue.')).toBeInTheDocument();
+  expect(shelfOrder()).toEqual(['Summer, 3 pages', 'Winter, 1 page']);
 });

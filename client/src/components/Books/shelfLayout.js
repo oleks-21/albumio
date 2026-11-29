@@ -38,6 +38,23 @@ export function shelfLayout(books, width) {
 }
 
 /**
+ * Where a book held at shelf point `p` (scene units: x from the shelf's
+ * center, y up from the floor) would drop, as an index into `rest` (the
+ * other books, in shelf order) on a shelf `width` wide: before the first
+ * book in that row whose middle is right of the point.
+ */
+export function dropIndex(rest, p, width) {
+  const { rows, slots } = shelfLayout(rest, width);
+  // Row 0 is the top one; the bottom row's plank is at y = 0.
+  const row = Math.max(0, Math.min(rows - 1, rows - 1 - Math.floor((p.y - PLANK) / ROW_HEIGHT)));
+  const x = p.x + width / 2;
+  const inRow = slots.map((slot, i) => ({ ...slot, i })).filter((slot) => slot.row === row);
+  if (!inRow.length) return row > (slots.at(-1)?.row ?? -1) ? rest.length : 0;
+  const before = inRow.find((slot) => x < slot.x + slot.thickness / 2);
+  return before ? before.i : inRow.at(-1).i + 1;
+}
+
+/**
  * Break `text` into lines no wider than `maxWidth` using `ctx.measureText`,
  * keeping the user's own line breaks and splitting words that can't fit.
  */
