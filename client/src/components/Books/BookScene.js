@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import {
-  Bone, BoxGeometry, CanvasTexture, Color, MathUtils, MeshStandardMaterial, Skeleton, SkinnedMesh, SRGBColorSpace,
-  Float32BufferAttribute, Uint16BufferAttribute, Vector3,
+  Bone, BoxGeometry, CanvasTexture, MathUtils, MeshBasicMaterial, MeshStandardMaterial, Skeleton, SkinnedMesh, SRGBColorSpace,
+  Float32BufferAttribute, Uint16BufferAttribute,
 } from 'three';
 import { coverTexture } from './bookTextures';
 import { drawPage, loadImage } from './drawPage';
-import { leavesFor, pagesNear, spreadFor, turnedFor } from './bookSpread';
+import { insideOf, leavesFor, pagesNear } from './bookSpread';
 import { PAGE_RATIO, loadBookFonts } from './pageLayout';
 import { thumbUrl } from '../Album/PhotoCard';
 import { watchContextLoss } from './SceneBoundary';
@@ -20,8 +20,16 @@ const LEAF_DEPTH = 0.003;
 const STACK_GAP = 0.0035;
 const FOV = 35;
 const EASE = 5;
-const DIM = new Color('#e4e0da');
-const WHITE = new Color('#ffffff');
+// After the scene sat idle, the first frame's delta covers the whole idle time;
+// capping it keeps that frame from jumping straight to the end of a turn.
+const MAX_STEP = 1 / 30;
+const damp = (from, to, dt) => MathUtils.damp(from, to, EASE, Math.min(dt, MAX_STEP));
+
+/** Camera distance that fits an open spread in a viewport of this aspect ratio. */
+function fitDistance(aspect) {
+  const tan = Math.tan(MathUtils.degToRad(FOV / 2));
+  return Math.max((PAGE_H + 0.15) / 2 / tan, (PAGE_W * 2 + 0.2) / 2 / (tan * aspect));
+}
 
 /**
  * One sheet's geometry: a thin box hinged at x = 0, split along its width
@@ -64,7 +72,7 @@ const plainTexture = (color) => canvasTexture((ctx, w) => { ctx.fillStyle = colo
  * Turning rotates the root bone from 0 to -π (toward the camera) and the
  * others add a curl that is strongest mid-turn and gone at rest.
  */
-function Leaf({ geometry, index, turned, front, back, frontDim, backDim, edge, reducedMotion }) {
+function Leaf({ geometry, index, turned, front, back, edge, reducedMotion }) {
   const mesh = useMemo(() => {
     const bones = Array.from({ length: SEGMENTS + 1 }, (_, i) => {
       const bone = new Bone();
@@ -73,11 +81,9 @@ function Leaf({ geometry, index, turned, front, back, frontDim, backDim, edge, r
     });
     bones.forEach((bone, i) => i > 0 && bones[i - 1].add(bone));
     const edgeMaterial = new MeshStandardMaterial({ color: edge, roughness: 0.9 });
-    const materials = [
-      edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial,
-      new MeshStandardMaterial({ roughness: 0.85 }),
-      new MeshStandardMaterial({ roughness: 0.85 }),
-    ];
+    // Page faces are unlit and skip tone mapping, so pages show their true colors, as in the editor.
+    const face = () => new MeshBasicMaterial({ toneMapped: false });
+    const materials = [edgeMaterial, edgeMaterial, edgeMaterial, edgeMaterial, face(), face()];
     const m = new SkinnedMesh(geometry, materials);
     m.add(bones[0]);
     m.bind(new Skeleton(bones));
@@ -86,13 +92,11 @@ function Leaf({ geometry, index, turned, front, back, frontDim, backDim, edge, r
   // Materials 0–3 share one edge material, so 3–5 covers all three.
   useEffect(() => () => mesh.material.slice(3).forEach((m) => m.dispose()), [mesh]);
   const invalidate = useThree((s) => s.invalidate);
-  useEffect(() => { invalidate(); }, [front, back, frontDim, backDim, turned, invalidate]);
+  useEffect(() => { invalidate(); }, [front, back, turned, invalidate]);
 
   // Swapping one texture for another needs no shader rebuild; sides always have one.
   mesh.material[4].map = front;
   mesh.material[5].map = back;
-  mesh.material[4].color = frontDim ? DIM : WHITE;
-  mesh.material[5].color = backDim ? DIM : WHITE;
 
   const isTurned = index < turned;
   useFrame((state, dt) => {
@@ -106,10 +110,14 @@ function Leaf({ geometry, index, turned, front, back, frontDim, backDim, edge, r
       root.rotation.y = target;
       mesh.position.z = z;
     } else {
-      root.rotation.y = MathUtils.damp(root.rotation.y, target, EASE, dt);
-      mesh.position.z = MathUtils.damp(mesh.position.z, z, EASE, dt);
+      root.rotation.y = damp(root.rotation.y, target, dt);
+      mesh.position.z = damp(mesh.position.z, z, dt);
     }
     const progress = -root.rotation.y / Math.PI;
+    // A turning sheet darkens a little mid-turn (the faces are unlit); at rest it's untouched.
+    const shade = 1 - 0.14 * Math.sin(progress * Math.PI);
+    mesh.material[4].color.setScalar(shade);
+    mesh.material[5].color.setScalar(shade);
     const bend = Math.sin(progress * Math.PI) * (isTurned ? 1 : -1);
     for (let i = 1; i < bones.length; i += 1) {
       bones[i].rotation.y = bend * 0.05 * Math.sin((i / bones.length) * Math.PI);
@@ -120,45 +128,54 @@ function Leaf({ geometry, index, turned, front, back, frontDim, backDim, edge, r
   return <primitive object={mesh} />;
 }
 
-/** Centers the book: closed shows the cover, finished shows the back. */
-function Rig({ turned, leafCount, group }) {
+/**
+ * Centers the book (closed shows the cover, finished shows the back) and
+ * moves the camera in for `zoom`, looking at `pan` (kept inside the spread).
+ */
+function Rig({ turned, leafCount, group, zoom, pan, reducedMotion }) {
   const { camera, size, invalidate } = useThree();
-  useEffect(() => { invalidate(); }, [turned, invalidate]);
+  const placed = useRef(false);
+  useEffect(() => { invalidate(); }, [turned, zoom, invalidate]);
   useFrame((state, dt) => {
-    const aspect = size.width / Math.max(1, size.height);
-    const tan = Math.tan(MathUtils.degToRad(FOV / 2));
-    const dist = Math.max((PAGE_H + 0.15) / 2 / tan, (PAGE_W * 2 + 0.2) / 2 / (tan * aspect));
-    camera.position.set(0, 0, dist);
-    camera.lookAt(new Vector3(0, 0, 0));
+    const p = pan.current;
+    p.x = MathUtils.clamp(p.x, -PAGE_W * (1 - 1 / zoom), PAGE_W * (1 - 1 / zoom));
+    p.y = MathUtils.clamp(p.y, (-PAGE_H / 2) * (1 - 1 / zoom), (PAGE_H / 2) * (1 - 1 / zoom));
+    const to = [p.x, p.y, fitDistance(size.width / Math.max(1, size.height)) / zoom];
     const x = turned === 0 ? -PAGE_W / 2 : turned === leafCount ? PAGE_W / 2 : 0;
     const g = group.current;
     if (!g) return;
-    g.position.x = MathUtils.damp(g.position.x, x, EASE, dt);
-    if (Math.abs(g.position.x - x) > 1e-3) state.invalidate();
+    const snap = reducedMotion || !placed.current;
+    placed.current = true;
+    to.forEach((v, i) => { camera.position.setComponent(i, snap ? v : damp(camera.position.getComponent(i), v, dt)); });
+    camera.lookAt(camera.position.x, camera.position.y, 0);
+    g.position.x = snap ? x : damp(g.position.x, x, dt);
+    const moving = Math.abs(g.position.x - x) > 1e-3 || to.some((v, i) => Math.abs(camera.position.getComponent(i) - v) > 1e-3);
+    if (moving) state.invalidate();
   });
   return null;
 }
 
 /**
- * Builds and caches page textures for pages near the open spread, and
- * disposes the rest. Keys include the page content, so edited pages redraw.
+ * Builds and caches textures for the sides in `sources` (side → { page,
+ * index }, index null for unnumbered sides) and disposes the rest. Keys
+ * include the page content, so edited pages redraw.
  */
-function usePageTextures(pages, near, photos, width, numbering) {
+function usePageTextures(sources, photos, width, numbering) {
   const cache = useRef(new Map());
   const mounted = useRef(true);
   const [, setVersion] = useState(0);
   // Keyed on content, position (for its number) and numbering, so any change redraws it.
-  const keyOf = (page) => `${pages.indexOf(page)}:${JSON.stringify(page)}:${JSON.stringify(numbering)}:${page.items.map((i) => photos.get(i.photo) || '').join('|')}`;
+  const keyOf = (side, { page, index }) => `${side}:${JSON.stringify(page)}:${index === null ? '' : JSON.stringify(numbering)}:${page.items.map((i) => photos.get(i.photo) || '').join('|')}`;
 
   useEffect(() => {
-    const wanted = new Map([...near].map((i) => [keyOf(pages[i]), pages[i]]));
+    const wanted = new Map([...sources].map(([side, source]) => [keyOf(side, source), source]));
     for (const [key, entry] of cache.current) {
       if (!wanted.has(key)) {
         entry.texture?.dispose();
         cache.current.delete(key);
       }
     }
-    for (const [key, page] of wanted) {
+    for (const [key, { page, index }] of wanted) {
       if (cache.current.has(key)) continue;
       const entry = { texture: null };
       cache.current.set(key, entry);
@@ -169,14 +186,14 @@ function usePageTextures(pages, near, photos, width, numbering) {
         // Skip pages that left the window (or the book closed) while loading.
         if (!mounted.current || cache.current.get(key) !== entry) return;
         const images = new Map(loaded.filter(([, img]) => img));
-        const index = pages.indexOf(page);
-        entry.texture = canvasTexture((ctx, w) => drawPage(ctx, page, w, images, { numbering, index }), width);
+        const options = index === null ? {} : { numbering, index };
+        entry.texture = canvasTexture((ctx, w) => drawPage(ctx, page, w, images, options), width);
         setVersion((v) => v + 1);
       });
     }
-    // keyOf is derived from pages/photos, which are listed.
+    // keyOf is derived from sources/photos/numbering, which are listed.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pages, near, photos, width, numbering]);
+  }, [sources, photos, width, numbering]);
 
   useEffect(() => {
     mounted.current = true;
@@ -188,35 +205,44 @@ function usePageTextures(pages, near, photos, width, numbering) {
     };
   }, []);
 
-  return (index) => cache.current.get(keyOf(pages[index]))?.texture || null;
+  return (side) => {
+    const source = sources.get(side);
+    return source ? cache.current.get(keyOf(side, source))?.texture || null : null;
+  };
 }
 
 /**
- * The open book in 3D. `current` is the page index the reader is on; the
- * spread holding it is shown and the other page of the spread is dimmed.
- * Tapping the right half or swiping left goes forward (`onStep(1)`), the
- * left half or swiping right goes back. Visual only for assistive tech:
- * the reader's buttons and page counter carry the same information.
+ * The book in 3D with `turned` sheets flipped (0 is closed on the cover).
+ * Tapping the right half or swiping left turns forward (`onStep(1)`), the
+ * left half or swiping right turns back. Zoomed in, dragging pans instead
+ * of swiping; Ctrl+wheel and trackpad pinches zoom (`onZoom`). Visual only
+ * for assistive tech: the reader's buttons and counter carry the same.
  */
-export default function BookScene({ book, current, photos, onStep, reducedMotion = false, dark = false, onFail }) {
+export default function BookScene({ book, turned, photos, onStep, zoom = 1, onZoom, reducedMotion = false, dark = false, onFail }) {
   const pages = book.pages;
   const leaves = useMemo(() => leavesFor(pages.length), [pages.length]);
-  const turned = Math.min(leaves.length - 1, turnedFor(current));
   const near = useMemo(() => pagesNear(leaves, turned), [leaves, turned]);
+  const inside = insideOf(book);
+  const sources = useMemo(() => {
+    const map = new Map([...near].map((i) => [i, { page: pages[i], index: i }]));
+    if (turned <= 3) map.set('inside', { page: inside, index: null });
+    return map;
+  }, [near, pages, turned, inside]);
   const [width] = useState(() => (window.innerWidth < 700 ? 768 : 1024));
-  const pageTexture = usePageTextures(pages, near, photos, width, book.numbering);
+  const pageTexture = usePageTextures(sources, photos, width, book.numbering);
   const geometry = useMemo(() => leafGeometry(), []);
   const group = useRef(null);
   const wrap = useRef(null);
-  const swipe = useRef(null);
-  const [left, right] = spreadFor(current, pages.length);
+  const drag = useRef(null);
+  const pan = useRef({ x: 0, y: 0 });
+  const invalidate = useRef(() => {});
 
   const fixed = useMemo(() => ({
     cover: coverTexture(book),
-    inside: plainTexture('#efe4d3'),
+    inside: plainTexture(inside.background),
     back: plainTexture(book.coverColor),
     paper: plainTexture('#fbf6ee'),
-  }), [book]);
+  }), [book, inside.background]);
   useEffect(() => () => Object.values(fixed).forEach((t) => t.dispose()), [fixed]);
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -227,29 +253,71 @@ export default function BookScene({ book, current, photos, onStep, reducedMotion
     lastTurned.current = turned;
   }, [turned, reducedMotion]);
 
-  const side = (s) => (Number.isInteger(s) ? pageTexture(s) || fixed.paper : fixed[s] || fixed.paper);
-  // Dim the page of the spread that isn't the current one, when both are pages.
-  const dimmed = (s) => Number.isInteger(s) && s !== current && left !== null && right !== null;
+  useEffect(() => {
+    if (zoom === 1) pan.current = { x: 0, y: 0 };
+  }, [zoom]);
+
+  // Ctrl+wheel (and trackpad pinch, which arrives as one) zooms; needs a non-passive listener.
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el || !onZoom) return undefined;
+    const onWheel = (e) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      onZoom(zoomRef.current * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  }, [onZoom]);
+
+  const side = (s) => (sources.has(s) ? pageTexture(s) || fixed.paper : fixed[s] || fixed.paper);
+
+  // World units per screen pixel at the camera's distance, for panning.
+  const unitsPerPixel = (box) => (2 * Math.tan(MathUtils.degToRad(FOV / 2)) * (fitDistance(box.width / Math.max(1, box.height)) / zoom)) / box.height;
 
   return (
     <div
-      className="book-scene"
+      className={`book-scene${zoom > 1 ? ' is-zoomed' : ''}`}
       ref={wrap}
       aria-hidden="true"
-      onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerDown={(e) => {
+        drag.current = { x: e.clientX, y: e.clientY, pan: { ...pan.current }, moved: false };
+        if (zoom > 1) e.currentTarget.setPointerCapture?.(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d || zoom <= 1) return;
+        const box = wrap.current.getBoundingClientRect();
+        const k = unitsPerPixel(box);
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 10) d.moved = true;
+        pan.current = { x: d.pan.x - (e.clientX - d.x) * k, y: d.pan.y + (e.clientY - d.y) * k };
+        invalidate.current();
+      }}
       onPointerUp={(e) => {
-        const start = swipe.current;
-        swipe.current = null;
+        const start = drag.current;
+        drag.current = null;
         if (!start) return;
         const dx = e.clientX - start.x;
+        const dy = e.clientY - start.y;
         const box = wrap.current.getBoundingClientRect();
-        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(e.clientY - start.y)) onStep(dx < 0 ? 1 : -1);
-        else if (Math.hypot(dx, e.clientY - start.y) < 10) onStep(e.clientX - box.left > box.width / 2 ? 1 : -1);
+        if (Math.hypot(dx, dy) < 10 && !start.moved) onStep(e.clientX - box.left > box.width / 2 ? 1 : -1);
+        else if (zoom <= 1 && Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) onStep(dx < 0 ? 1 : -1);
       }}
+      onPointerCancel={() => { drag.current = null; }}
     >
-      <Canvas frameloop="demand" dpr={[1, 2]} camera={{ fov: FOV, position: [0, 0, 4] }} onCreated={watchContextLoss(onFail)}>
+      <Canvas
+        frameloop="demand"
+        dpr={[1, 2]}
+        camera={{ fov: FOV, position: [0, 0, 4] }}
+        onCreated={(state) => {
+          invalidate.current = state.invalidate;
+          watchContextLoss(onFail)(state);
+        }}
+      >
         <Lights dark={dark} sky={1} keyPosition={[0.5, 1.5, 3]} />
-        <Rig turned={turned} leafCount={leaves.length} group={group} />
+        <Rig turned={turned} leafCount={leaves.length} group={group} zoom={zoom} pan={pan} reducedMotion={reducedMotion} />
         <group ref={group} rotation={[-0.12, 0, 0]}>
           {leaves.map((leaf, k) => (
             <Leaf
@@ -259,8 +327,6 @@ export default function BookScene({ book, current, photos, onStep, reducedMotion
               turned={turned}
               front={side(leaf.front)}
               back={side(leaf.back)}
-              frontDim={dimmed(leaf.front)}
-              backDim={dimmed(leaf.back)}
               edge={k === 0 || k === leaves.length - 1 ? book.coverColor : '#f3ead9'}
               reducedMotion={reducedMotion}
             />

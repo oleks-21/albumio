@@ -1,4 +1,4 @@
-import { PAGE_RATIO, coverCrop, fontStack } from './pageLayout';
+import { PAGE_RATIO, coverCrop, effectMetrics, fontStack } from './pageLayout';
 import { wrapLines } from './shelfLayout';
 import { STROKE_TYPES } from '../common/strokeTypes';
 
@@ -10,10 +10,33 @@ import { STROKE_TYPES } from '../common/strokeTypes';
 
 const fontFor = (t, px) => `${t.italic ? 'italic ' : ''}${t.bold ? 700 : 400} ${px}px ${fontStack(t.font)}`;
 
-const isLight = (hex) => {
+/** Whether a #rrggbb color is light (dark text reads on it). */
+export const isLight = (hex) => {
   const n = parseInt(hex.slice(1), 16);
   return 0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255) > 140;
 };
+/**
+ * Fill one line of styled text with its effect: an outline (stroked under
+ * the glyphs) or a soft drop shadow, both in `effectColor`.
+ */
+export function fillStyledText(ctx, t, px, text, x, y) {
+  const m = effectMetrics(px);
+  ctx.save();
+  if (t.effect === 'outline') {
+    ctx.strokeStyle = t.effectColor || '#000000';
+    ctx.lineWidth = Math.max(1, m.outline);
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, x, y);
+  } else if (t.effect === 'shadow') {
+    ctx.shadowColor = `${t.effectColor || '#000000'}8c`;
+    ctx.shadowBlur = m.blur;
+    ctx.shadowOffsetX = m.dx;
+    ctx.shadowOffsetY = m.dy;
+  }
+  ctx.fillText(text, x, y);
+  ctx.restore();
+}
+
 /** Ink for patterns and page numbers that reads on any paper color. */
 export const inkFor = (background, alpha) => (isLight(background) ? `rgba(60, 40, 20, ${alpha})` : `rgba(255, 244, 228, ${alpha})`);
 
@@ -154,7 +177,7 @@ export function drawNote(ctx, item, w, W) {
   wrapLines(ctx, item.text, w).forEach((line, i) => {
     const lineWidth = ctx.measureText(line).width;
     const x = item.align === 'center' ? (w - lineWidth) / 2 : item.align === 'right' ? w - lineWidth : 0;
-    ctx.fillText(line, x, i * lineHeight + lineHeight / 2);
+    fillStyledText(ctx, item, px, line, x, i * lineHeight + lineHeight / 2);
   });
 }
 

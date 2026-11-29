@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { visuallyHidden } from '@mui/utils';
 import { thumbUrl } from '../Album/PhotoCard';
-import { PAGE_RATIO, fontStack, loadBookFonts } from './pageLayout';
+import { PAGE_RATIO, effectMetrics, fontStack, loadBookFonts, titleBox } from './pageLayout';
 import { drawPage, loadImage } from './drawPage';
 
 /** CSS for a stored text style. Sizes are points on a 1000-unit-wide page, so they scale with the container. */
@@ -12,13 +12,29 @@ export const textStyle = (t) => ({
   fontWeight: t.bold ? 700 : 400,
   fontStyle: t.italic ? 'italic' : 'normal',
   textAlign: t.align,
+  ...textEffectStyle(t, `${t.size * 0.1}cqw`),
 });
+
+/** CSS for a text effect, matching the canvas one. `em` is the font size as a CSS length. */
+export function textEffectStyle(t, em) {
+  const m = effectMetrics(1);
+  const at = (f) => `calc(${em} * ${f})`;
+  if (t.effect === 'outline') return { WebkitTextStroke: `${at(m.outline)} ${t.effectColor}`, paintOrder: 'stroke fill' };
+  if (t.effect === 'shadow') return { textShadow: `${at(m.dx)} ${at(m.dy)} ${at(m.blur)} ${t.effectColor}8c` };
+  return {};
+}
+
+/** Absolute placement of a cover title, from its stored center. */
+export function titlePlacement(title) {
+  const box = titleBox(title);
+  return { left: `${(box.cx - box.w / 2) * 100}%`, top: `${box.cy * 100}%`, width: `${box.w * 100}%` };
+}
 
 /** A book's front cover: its color with the styled title. */
 export function BookCover({ book, className = '' }) {
   return (
     <span className={`book-cover ${className}`} style={{ backgroundColor: book.coverColor }}>
-      <span className="book-cover__title" style={textStyle(book.title)}>{book.title.text}</span>
+      <span className="book-cover__title" style={{ ...textStyle(book.title), ...titlePlacement(book.title) }}>{book.title.text}</span>
     </span>
   );
 }

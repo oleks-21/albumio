@@ -1,4 +1,4 @@
-import { drawBackground, drawPage, drawPageNumber, drawPhoto, drawStrokes, inkFor, sideOf } from './drawPage';
+import { drawBackground, drawPage, drawPageNumber, drawPhoto, drawStrokes, fillStyledText, inkFor, sideOf } from './drawPage';
 
 /** A 2D context stand-in that records every call and property set. */
 function recorder() {
@@ -95,4 +95,22 @@ test('drawPage puts the drawing layer above items and the number on top', () => 
   expect(layer.count('stroke')).toBe(1);
   const order = r.calls.filter((c) => c[0] === 'drawImage' || c[0] === 'fillText').map((c) => c[1]);
   expect(order).toEqual(['LAYER', '1']);
+});
+
+test('text effects: an outline is stroked under the fill, a shadow is set before it', () => {
+  const outline = recorder();
+  fillStyledText(outline.ctx, { effect: 'outline', effectColor: '#112233' }, 100, 'Hi', 5, 6);
+  const names = outline.calls.map((c) => c[0]);
+  expect(outline.calls).toContainEqual(['=strokeStyle', '#112233']);
+  expect(outline.calls).toContainEqual(['=lineWidth', 12]);
+  expect(names.indexOf('strokeText')).toBeLessThan(names.indexOf('fillText'));
+
+  const shadow = recorder();
+  fillStyledText(shadow.ctx, { effect: 'shadow', effectColor: '#000000' }, 100, 'Hi', 0, 0);
+  expect(shadow.calls).toContainEqual(['=shadowColor', '#0000008c']);
+  expect(shadow.count('strokeText')).toBe(0);
+
+  const plain = recorder();
+  fillStyledText(plain.ctx, {}, 100, 'Hi', 0, 0);
+  expect(plain.calls.filter((c) => c[0].startsWith('=shadow') || c[0] === 'strokeText')).toEqual([]);
 });

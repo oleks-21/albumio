@@ -13,8 +13,8 @@ jest.mock('./ShelfScene', () => ({ __esModule: true, default: ({ books, onOpen }
   </div>
 ) }));
 
-jest.mock('./BookScene', () => ({ __esModule: true, default: ({ current, onStep }) => (
-  <div data-testid="book-scene" aria-hidden="true" data-current={current}>
+jest.mock('./BookScene', () => ({ __esModule: true, default: ({ turned, zoom, onStep }) => (
+  <div data-testid="book-scene" aria-hidden="true" data-turned={turned} data-zoom={zoom}>
     <button type="button" onClick={() => onStep(1)}>tap right</button>
     <button type="button" onClick={() => onStep(-1)}>tap left</button>
   </div>
@@ -73,7 +73,7 @@ test('picking a book in the scene opens it', async () => {
   renderShelf();
   fireEvent.click(await screen.findByRole('button', { name: '3D Summer', hidden: true }));
   expect(await screen.findByRole('heading', { name: 'Summer' })).toBeInTheDocument();
-  expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+  expect(screen.getByText('Front cover')).toBeInTheDocument();
 });
 
 test('the open book is drawn in 3D and taps, buttons and keys move through it', async () => {
@@ -82,13 +82,33 @@ test('the open book is drawn in 3D and taps, buttons and keys move through it', 
   const scene = await screen.findByTestId('book-scene');
   expect(screen.queryByRole('img', { name: /Page 1 of 3/ })).not.toBeInTheDocument();
 
+  // It starts closed; each tap turns one sheet, whichever page was last looked at.
+  expect(screen.getByText('Front cover')).toBeInTheDocument();
+  expect(scene).toHaveAttribute('data-turned', '0');
   fireEvent.click(within(scene).getByRole('button', { name: 'tap right', hidden: true }));
-  expect(screen.getByText('Page 2 of 3')).toBeInTheDocument();
-  expect(scene).toHaveAttribute('data-current', '1');
-  fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+  expect(screen.getByText('Inside cover and page 1 of 3')).toBeInTheDocument();
+  expect(scene).toHaveAttribute('data-turned', '1');
+  fireEvent.click(screen.getByRole('button', { name: 'Next pages' }));
+  expect(screen.getByText('Pages 2 and 3 of 3')).toBeInTheDocument();
+  // The last spread is as far as it goes.
   fireEvent.click(within(scene).getByRole('button', { name: 'tap right', hidden: true }));
-  expect(screen.getByText('Page 3 of 3')).toBeInTheDocument();
+  expect(scene).toHaveAttribute('data-turned', '2');
   fireEvent.keyDown(window, { key: 'ArrowLeft' });
   fireEvent.click(within(scene).getByRole('button', { name: 'tap left', hidden: true }));
-  expect(screen.getByText('Page 1 of 3')).toBeInTheDocument();
+  expect(screen.getByText('Front cover')).toBeInTheDocument();
+});
+
+test('zooms the open book in and out', async () => {
+  renderShelf();
+  fireEvent.click(await screen.findByRole('link', { name: 'Summer, 3 pages' }));
+  const scene = await screen.findByTestId('book-scene');
+  expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  expect(scene).toHaveAttribute('data-zoom', '2.25');
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+  expect(scene).toHaveAttribute('data-zoom', '3');
+  expect(screen.getByRole('button', { name: 'Zoom in' })).toBeDisabled();
+  fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+  expect(scene).toHaveAttribute('data-zoom', '2');
 });

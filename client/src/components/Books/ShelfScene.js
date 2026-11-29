@@ -23,7 +23,8 @@ const OPEN_MS = 750;
 // Damping rate for every eased value (higher is snappier).
 const EASE = 6;
 
-const damp = (from, to, dt) => MathUtils.damp(from, to, EASE, dt);
+// Cap the step: after an idle spell the first frame's delta would finish the move in one jump.
+const damp = (from, to, dt) => MathUtils.damp(from, to, EASE, Math.min(dt, 1 / 30));
 const settled = (a, b) => Math.abs(a - b) < 1e-3;
 
 /** The bookcase: sides, back, top and a plank under each row, in drawn wood. */

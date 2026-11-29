@@ -29,7 +29,14 @@ const FORMATS = [
   { value: 'dashes', label: '— 3 —' },
 ];
 
-const NEW_TITLE = { text: '', font: 'Fraunces', size: 120, color: titleColorFor(COVER_COLORS[0].value), bold: false, italic: false, align: 'center' };
+const NEW_TITLE = {
+  text: '', font: 'Fraunces', size: 120, color: titleColorFor(COVER_COLORS[0].value), bold: false, italic: false, align: 'center',
+  effect: 'none', effectColor: '#000000', x: 0.5, y: 0.5,
+};
+const round = (v) => Math.round(v * 1000) / 1000;
+// Positions near the middle snap to it, so a centered title is easy to get back.
+const snapMiddle = (v) => (Math.abs(v - 0.5) < 0.03 ? 0.5 : v);
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 /**
  * Create a book, or change an existing book's title, title style, cover
@@ -44,10 +51,28 @@ export default function BookDialog({ open, book, onClose, onSave }) {
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const styleButton = useRef(null);
+  const dragging = useRef(false);
+
+  // Dragging snaps near the middle; keyboard nudges move exactly.
+  const moveTitle = (x, y, snap = false) => {
+    const at = (v) => round(snap ? snapMiddle(clamp01(v)) : clamp01(v));
+    setTitle((t) => ({ ...t, x: at(x), y: at(y) }));
+  };
+  const dragTo = (e) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    if (box.width) moveTitle((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height, true);
+  };
+  const nudgeTitle = (e) => {
+    const moves = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (!moves[e.key]) return;
+    e.preventDefault();
+    const step = e.shiftKey ? 0.1 : 0.02;
+    moveTitle((title.x ?? 0.5) + moves[e.key][0] * step, (title.y ?? 0.5) + moves[e.key][1] * step);
+  };
 
   useEffect(() => {
     if (!open) return;
-    setTitle(book?.title || NEW_TITLE);
+    setTitle(book?.title ? { ...NEW_TITLE, ...book.title } : NEW_TITLE);
     setCoverColor(book?.coverColor || COVER_COLORS[0].value);
     setNumbering(book?.numbering || DEFAULT_NUMBERING);
     setError('');
@@ -122,7 +147,25 @@ export default function BookDialog({ open, book, onClose, onSave }) {
               ))}
             </div>
           </div>
-          <BookCover book={{ title: { ...title, text: title.text.trim() || 'Your title' }, coverColor }} className="book-cover--preview" />
+          <div>
+            <div
+              className="book-cover-drag"
+              role="group"
+              tabIndex={0}
+              aria-label="Move the title on the cover: drag it, or use the arrow keys."
+              onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture?.(e.pointerId); dragTo(e); }}
+              onPointerMove={(e) => dragging.current && dragTo(e)}
+              onPointerUp={() => { dragging.current = false; }}
+              onPointerCancel={() => { dragging.current = false; }}
+              onKeyDown={nudgeTitle}
+            >
+              <BookCover book={{ title: { ...title, text: title.text.trim() || 'Your title' }, coverColor }} className="book-cover--preview" />
+            </div>
+            <Stack direction="row" justifyContent="center" alignItems="center" spacing={1} sx={{ mt: 1 }}>
+              <Typography variant="caption" color="text.secondary">Drag the title to place it.</Typography>
+              <Button size="small" onClick={() => moveTitle(0.5, 0.5)} disabled={title.x === 0.5 && title.y === 0.5}>Center title</Button>
+            </Stack>
+          </div>
           <div>
             <FormControlLabel
               control={<Switch checked={numbering.enabled} onChange={(e) => setNumbering((n) => ({ ...n, enabled: e.target.checked }))} />}

@@ -62,18 +62,91 @@ export function restack(items, id, step) {
   return next;
 }
 
+/**
+ * Where a cover title sits: its center (fractions of the cover, default
+ * centered) and a box as wide as fits there, up to the usual 76%.
+ */
+export function titleBox(title) {
+  const cx = title.x ?? 0.5;
+  const cy = title.y ?? 0.5;
+  return { cx, cy, w: clamp(2 * Math.min(cx, 1 - cx) - 0.08, 0.2, 0.76) };
+}
+
+/** Outline width and shadow offsets for a text effect, in the text's own pixel size. */
+export const effectMetrics = (px) => ({ outline: px * 0.12, blur: px * 0.12, dx: px * 0.05, dy: px * 0.06 });
+
+/** A copy of an item, a little down and right, with a new id. */
+export const duplicateItem = (item) => clampItem({ ...item, id: newItemId(), x: item.x + 0.03, y: item.y + 0.03 });
+
+/**
+ * How far to move a dragged box so one of its edges or its center lines up
+ * with a target line, if one is within `threshold`. Boxes and lines share
+ * units (pixels in the editor). `lines` are the lines it snapped to.
+ */
+export function snapOffset(box, targets, threshold) {
+  const axis = (start, size, lines) => {
+    let best = null;
+    for (const edge of [start, start + size / 2, start + size]) {
+      for (const line of lines) {
+        const d = line - edge;
+        if (Math.abs(d) <= threshold && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, line };
+      }
+    }
+    return best;
+  };
+  const x = axis(box.x, box.width, targets.x);
+  const y = axis(box.y, box.height, targets.y);
+  return { dx: x ? x.d : 0, dy: y ? y.d : 0, lines: { x: x ? x.line : null, y: y ? y.line : null } };
+}
+
+export const SHAPES = ['line', 'arrow', 'rect', 'ellipse'];
+
+/**
+ * A drawn shape as a stroke's flat [x, y, …] point list in page fractions,
+ * from drag start `a` to end `b`. Shapes are outlines drawn with the brush,
+ * so they save, erase and render like any stroke. `head` is the arrowhead
+ * length as a fraction of the page width.
+ */
+export function shapePoints(shape, [ax, ay], [bx, by], head = 0.04) {
+  let pts;
+  if (shape === 'rect') pts = [ax, ay, bx, ay, bx, by, ax, by, ax, ay];
+  else if (shape === 'ellipse') {
+    const [cx, cy, rx, ry] = [(ax + bx) / 2, (ay + by) / 2, Math.abs(bx - ax) / 2, Math.abs(by - ay) / 2];
+    pts = [];
+    for (let i = 0; i <= 48; i += 1) {
+      const t = (i / 48) * Math.PI * 2;
+      pts.push(cx + rx * Math.cos(t), cy + ry * Math.sin(t));
+    }
+  } else if (shape === 'arrow') {
+    // Work in page-width units so the head keeps its angle on the tall page.
+    const dx = bx - ax;
+    const dy = (by - ay) * PAGE_RATIO;
+    const len = Math.hypot(dx, dy);
+    const size = Math.min(head, len * 0.4);
+    const back = Math.atan2(-dy, -dx);
+    const wing = (turn) => [bx + Math.cos(back + turn) * size, by + (Math.sin(back + turn) * size) / PAGE_RATIO];
+    pts = len ? [ax, ay, bx, by, ...wing(0.5), bx, by, ...wing(-0.5)] : [ax, ay, bx, by];
+  } else pts = [ax, ay, bx, by];
+  return pts.map((v) => round(clamp(v, -0.5, 1.5)));
+}
+
 /** Item ids the server accepts (8–64 URL-safe characters). Unique within a page, not secret. */
 export const newItemId = () => `it_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 
-export const BOOK_FONT_STACKS = {
-  Fraunces: 'serif',
-  Lora: 'serif',
-  Inter: 'sans-serif',
-  'Work Sans': 'sans-serif',
-  Caveat: 'cursive',
-  Kalam: 'cursive',
-};
+/** Fonts the server accepts, grouped for the font menu, each with its fallback. */
+export const FONT_GROUPS = [
+  { label: 'Serif', fallback: 'serif', fonts: ['Fraunces', 'Lora', 'Playfair Display', 'Merriweather', 'EB Garamond'] },
+  { label: 'Sans serif', fallback: 'sans-serif', fonts: ['Inter', 'Work Sans', 'Montserrat', 'Nunito', 'Oswald'] },
+  { label: 'Handwriting', fallback: 'cursive', fonts: ['Caveat', 'Kalam', 'Dancing Script', 'Pacifico', 'Shadows Into Light', 'Permanent Marker'] },
+  { label: 'Display', fallback: 'serif', fonts: ['Abril Fatface'] },
+  { label: 'Typewriter', fallback: 'monospace', fonts: ['Special Elite'] },
+];
+export const BOOK_FONT_STACKS = Object.fromEntries(FONT_GROUPS.flatMap((g) => g.fonts.map((f) => [f, g.fallback])));
+export const BOOK_FONTS = Object.keys(BOOK_FONT_STACKS);
 export const fontStack = (font) => `"${font}", ${BOOK_FONT_STACKS[font] || 'serif'}`;
+
+const FULL_FAMILIES = ['Lora', 'Playfair Display', 'Merriweather', 'EB Garamond', 'Work Sans', 'Montserrat', 'Nunito'];
+const BOLD_FAMILIES = ['Oswald', 'Caveat', 'Kalam', 'Dancing Script'];
 
 let fontsReady;
 /**
@@ -85,8 +158,14 @@ export function loadBookFonts() {
   if (fontsReady) return fontsReady;
   const link = document.createElement('link');
   link.rel = 'stylesheet';
-  link.href = 'https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,700;1,400;1,700'
-    + '&family=Work+Sans:ital,wght@0,400;0,700;1,400;1,700&family=Caveat:wght@400;700&family=Kalam:wght@400;700&display=swap';
+  // Fonts without italics or bold ask for what exists; others would fail the whole request.
+  const families = BOOK_FONTS.filter((f) => f !== 'Fraunces' && f !== 'Inter').map((f) => {
+    const name = f.replace(/ /g, '+');
+    if (FULL_FAMILIES.includes(f)) return `family=${name}:ital,wght@0,400;0,700;1,400;1,700`;
+    if (BOLD_FAMILIES.includes(f)) return `family=${name}:wght@400;700`;
+    return `family=${name}`;
+  });
+  link.href = `https://fonts.googleapis.com/css2?${families.join('&')}&display=swap`;
   document.head.appendChild(link);
   if (!document.fonts?.load) {
     fontsReady = Promise.resolve();

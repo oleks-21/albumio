@@ -13,7 +13,7 @@ jest.mock('react-konva', () => {
   const none = () => null;
   return {
     Stage: ({ children }) => createElement('div', { 'data-testid': 'konva-stage' }, children),
-    Layer: pass, Group: pass, Rect: none, Image: none, Text: none, Shape: none, Transformer: none,
+    Layer: pass, Group: pass, Rect: none, Image: none, Text: none, Shape: none, Line: none, Transformer: none,
   };
 });
 
@@ -108,7 +108,9 @@ describe('signed-in host', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Create book' }));
 
     expect(await screen.findByRole('heading', { name: 'Lake days' })).toBeInTheDocument();
-    expect(screen.getByText('Page 1 of 1')).toBeInTheDocument();
+    // A book opens closed, on its cover.
+    expect(screen.getByText('Front cover')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit cover' })).toBeInTheDocument();
     const post = calls.find((c) => c.method === 'POST' && c.pathname === '/api/books');
     expect(post.body).toMatchObject({ coverColor: '#e9dcc4', title: { text: 'Lake days', color: '#3b2a20' } });
   });
@@ -138,20 +140,24 @@ describe('signed-in host', () => {
     });
     renderAt('/shelf/book1234');
 
-    const first = await screen.findByRole('img', { name: 'Page 1 of 1' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Next pages' }));
+    // One turn opens the book on the inside cover and page 1, side by side.
+    expect(screen.getByText('Inside cover and page 1 of 1')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Inside cover' })).toBeInTheDocument();
+    const first = screen.getByRole('img', { name: 'Page 1 of 1' });
     // The page is a canvas; screen readers get its contents as a description.
     expect(first).toHaveAccessibleDescription('Photo: lake.jpg. Photo: gone.jpg. Note: Swim at noon');
-    expect(screen.getByRole('button', { name: 'Delete page' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete page 1' })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add page after' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add page after 1' }));
     expect(await screen.findByRole('img', { name: 'Page 2 of 2, empty' })).toBeInTheDocument();
     expect(calls.find((c) => c.method === 'POST').body).toEqual({ version: 1, after: 'page0001' });
 
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByRole('img', { name: 'Page 1 of 2' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next pages' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete page' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete page 2' }));
     const confirm = await screen.findByRole('dialog', { name: 'Delete page 2?' });
     fireEvent.click(within(confirm).getByRole('button', { name: 'Delete page' }));
     expect(await screen.findByRole('img', { name: 'Page 1 of 1' })).toBeInTheDocument();
@@ -175,11 +181,12 @@ describe('signed-in host', () => {
       },
     });
     renderAt('/shelf/book1234');
-    fireEvent.click(await screen.findByRole('button', { name: 'Add page after' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next pages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add page after 1' }));
     expect(await screen.findByText('This book was changed in another tab, so we loaded the latest version. Try again.')).toBeInTheDocument();
-    expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Add page after' }));
-    expect(await screen.findByText('Page 2 of 3')).toBeInTheDocument();
+    expect(await screen.findByText('Inside cover and page 1 of 2')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add page after 1' }));
+    expect(await screen.findByText('Pages 2 and 3 of 3')).toBeInTheDocument();
     expect(calls.filter((c) => c.method === 'POST').map((c) => c.body.version)).toEqual([1, 5]);
   });
 
@@ -221,7 +228,8 @@ describe('signed-in host', () => {
 
     const openEditor = async () => {
       renderAt('/shelf/book1234');
-      fireEvent.click(await screen.findByRole('button', { name: 'Edit page' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Next pages' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Edit page 1' }));
       return screen.findByRole('dialog', { name: 'Edit page 1' });
     };
 
@@ -238,10 +246,18 @@ describe('signed-in host', () => {
       fireEvent.click(within(popup).getByRole('button', { name: 'Bold' }));
       fireEvent.click(within(popup).getByRole('button', { name: 'Align center' }));
       fireEvent.click(within(popup).getByRole('radio', { name: 'Slate' }));
+      fireEvent.click(within(popup).getByRole('button', { name: 'Outline' }));
+      fireEvent.change(within(popup).getByLabelText('Outline color'), { target: { value: '#ffeedd' } });
       fireEvent.click(within(popup).getByRole('button', { name: 'Done' }));
 
+      // The new note is selected, and the side panel shows the page's layers.
       const item = await within(editor).findByRole('button', { name: 'Note: Swim at noon' });
       expect(item).toHaveAttribute('aria-pressed', 'true');
+      expect(within(editor).getByRole('tab', { name: 'Layers (1)' })).toHaveAttribute('aria-selected', 'true');
+      fireEvent.click(within(editor).getByRole('button', { name: 'Duplicate' }));
+      expect(within(editor).getAllByRole('button', { name: 'Note: Swim at noon' })).toHaveLength(2);
+      fireEvent.click(within(editor).getByRole('button', { name: 'Remove from page' }));
+      fireEvent.click(within(editor).getByRole('tab', { name: 'Page' }));
       fireEvent.click(within(editor).getByRole('radio', { name: 'White' }));
       fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
 
@@ -252,6 +268,7 @@ describe('signed-in host', () => {
       expect(put.body.items).toHaveLength(1);
       expect(put.body.items[0]).toMatchObject({
         type: 'text', text: 'Swim at noon\nthen lunch', font: 'Kalam', bold: true, italic: false, align: 'center', color: '#2f4858', x: 0.1, y: 0.45, rotation: 0,
+        effect: 'outline', effectColor: '#ffeedd',
       });
       expect(put.body.items[0].id).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
       expect(await screen.findByRole('img', { name: 'Page 1 of 1' })).toHaveAccessibleDescription('Note: Swim at noon\nthen lunch');
@@ -301,6 +318,7 @@ describe('signed-in host', () => {
       fireEvent.click(within(within(editor).getByRole('group', { name: 'Guides' })).getByRole('button', { name: 'Grid' }));
       expect(within(editor).getByRole('button', { name: 'Squares' })).toBeInTheDocument();
       expect(document.querySelectorAll('.guide')).toHaveLength(6);
+      expect(within(editor).getByRole('checkbox', { name: 'Snap to guides and items' })).toBeChecked();
 
       fireEvent.click(within(editor).getByRole('button', { name: 'Add photo' }));
       fireEvent.click(within(await screen.findByRole('dialog', { name: 'Add a photo' })).getByRole('button', { name: 'lake.jpg' }));
@@ -312,7 +330,10 @@ describe('signed-in host', () => {
       const draw = within(editor).getByRole('button', { name: 'Draw' });
       fireEvent.click(draw);
       expect(draw).toHaveAttribute('aria-pressed', 'true');
-      const tools = within(editor).getByRole('region', { name: 'Draw' });
+      const tools = within(editor).getByRole('tabpanel', { name: 'Draw' });
+      for (const shape of ['Brush', 'Line', 'Arrow', 'Rectangle', 'Ellipse']) expect(within(tools).getByRole('button', { name: shape })).toBeInTheDocument();
+      fireEvent.click(within(tools).getByRole('button', { name: 'Rectangle' }));
+      expect(within(tools).getByRole('button', { name: 'Rectangle' })).toHaveAttribute('aria-pressed', 'true');
       expect(within(tools).getByLabelText('Brush color')).toBeInTheDocument();
       expect(within(tools).getByRole('button', { name: 'Eraser' })).toBeInTheDocument();
       expect(within(tools).getByRole('button', { name: 'Dotted' })).toBeInTheDocument();
@@ -331,6 +352,7 @@ describe('signed-in host', () => {
       const note = { id: 'note0001', type: 'text', text: 'Old words', font: 'Caveat', size: 48, color: '#3b2a20', bold: false, italic: false, align: 'left', x: 0.1, y: 0.1, w: 0.6, rotation: 0 };
       book = makeBook({ pages: [page('page0001', [note])] });
       const editor = await openEditor();
+      fireEvent.click(within(editor).getByRole('tab', { name: 'Layers (1)' }));
       fireEvent.click(within(editor).getByRole('button', { name: 'Note: Old words' }));
       fireEvent.click(within(editor).getByRole('button', { name: 'Edit text' }));
       let popup = await screen.findByRole('dialog', { name: 'Edit text' });
@@ -380,8 +402,9 @@ describe('signed-in host', () => {
       },
     });
     renderAt('/shelf/book1234');
-    fireEvent.click(await screen.findByRole('button', { name: 'Next page' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Edit page' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Next pages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next pages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit page 2' }));
     const editor = await screen.findByRole('dialog', { name: 'Edit page 2' });
     fireEvent.click(within(editor).getByRole('radio', { name: 'Sand' }));
     fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
@@ -398,7 +421,28 @@ describe('signed-in host', () => {
   test('an empty page says how to fill it', async () => {
     mockApi({ 'GET /api/books/book1234': () => json({ book: makeBook() }) });
     renderAt('/shelf/book1234');
-    expect(await screen.findByText('This page is empty. Choose Edit page to add photos and notes.')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: 'Next pages' }));
+    expect(screen.getByText('This page is empty. Choose Edit page to add photos, notes and drawings.')).toBeInTheDocument();
+  });
+
+  test('the inside of the front cover is edited like a page and saved on its own', async () => {
+    let book = makeBook();
+    const calls = mockApi({
+      'GET /api/books/book1234': () => json({ book }),
+      'PUT /api/books/book1234/inside': (body) => {
+        book = { ...book, version: 2, inside: { id: 'inside', ...body } };
+        return json({ book });
+      },
+    });
+    renderAt('/shelf/book1234');
+    fireEvent.click(await screen.findByRole('button', { name: 'Next pages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit inside cover' }));
+    const editor = await screen.findByRole('dialog', { name: 'Edit inside cover' });
+    expect(within(editor).getByRole('radio', { name: 'Sand' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(editor).getByRole('radio', { name: 'White' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit inside cover' })).not.toBeInTheDocument());
+    expect(calls.find((c) => c.method === 'PUT')).toMatchObject({ pathname: '/api/books/book1234/inside', body: { version: 1, background: '#ffffff' } });
   });
 
   test('turns on page numbers for the book', async () => {
@@ -432,10 +476,16 @@ describe('signed-in host', () => {
     const popup = await screen.findByRole('dialog', { name: 'Title style' });
     await chooseOption(popup, 'Font', 'Lora');
     fireEvent.click(within(popup).getByRole('button', { name: 'Italic' }));
+    fireEvent.click(within(popup).getByRole('button', { name: 'Shadow' }));
     fireEvent.click(within(popup).getByRole('button', { name: 'Done' }));
+    // The title moves on the cover; arrow keys nudge it.
+    const place = within(dialog).getByRole('group', { name: /Move the title/ });
+    fireEvent.keyDown(place, { key: 'ArrowDown', shiftKey: true });
+    fireEvent.keyDown(place, { key: 'ArrowRight' });
+    fireEvent.keyDown(place, { key: 'ArrowRight' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true));
-    expect(calls.find((c) => c.method === 'PATCH').body.title).toMatchObject({ text: 'Summer', font: 'Lora', italic: true, bold: false });
+    expect(calls.find((c) => c.method === 'PATCH').body.title).toMatchObject({ text: 'Summer', font: 'Lora', italic: true, bold: false, effect: 'shadow', x: 0.54, y: 0.6 });
   });
 
   test('the header links to photo books when the feature is on', async () => {

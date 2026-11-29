@@ -18,11 +18,25 @@ export function leavesFor(pageCount) {
 /** Leaves turned so page `current` is in view: page 0 opposite the inside cover, then 1–2, 3–4… */
 export const turnedFor = (current) => Math.floor((current + 1) / 2) + 1;
 
-/** The two pages in view for page `current`: [left, right], either may be null. */
-export function spreadFor(current, pageCount) {
-  const left = current % 2 === 1 ? current : current - 1;
-  return [left >= 0 ? left : null, left + 1 < pageCount ? left + 1 : null];
+/** The two sides in view with `turned` leaves flipped: [left, right]; null where the book is closed. */
+export function sidesFor(leaves, turned) {
+  return [turned > 0 ? leaves[turned - 1].back : null, turned < leaves.length ? leaves[turned].front : null];
 }
+
+/** The last spread worth turning to: the one holding the last page. */
+export const lastSpread = (pageCount) => turnedFor(pageCount - 1);
+
+const sideName = (s) => (s === 'inside' ? 'inside cover' : Number.isInteger(s) ? `page ${s + 1}` : null);
+/** What a spread shows, for the page counter: "Front cover", "Inside cover and page 1", "Pages 2 and 3"… */
+export function spreadLabel([left, right]) {
+  if (left === null) return 'Front cover';
+  if (Number.isInteger(left) && Number.isInteger(right)) return `Pages ${left + 1} and ${right + 1}`;
+  const text = [left, right].map(sideName).filter(Boolean).join(' and ') || 'Back cover';
+  return text[0].toUpperCase() + text.slice(1);
+}
+
+/** The inside of the front cover; books from before it was editable get a plain one. */
+export const insideOf = (book) => book.inside || { id: 'inside', background: '#efe4d3', pattern: 'none', items: [], strokes: [] };
 
 /** Page indices worth a full texture: the open spread and `reach` leaves either side. */
 export function pagesNear(leaves, turned, reach = 2) {

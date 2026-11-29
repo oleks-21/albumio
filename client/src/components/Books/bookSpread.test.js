@@ -1,4 +1,4 @@
-import { leavesFor, pagesNear, spreadFor, turnedFor } from './bookSpread';
+import { lastSpread, leavesFor, pagesNear, sidesFor, spreadLabel, turnedFor } from './bookSpread';
 import { drawPage } from './drawPage';
 
 test('leavesFor puts pages two to a sheet between the covers', () => {
@@ -11,20 +11,24 @@ test('leavesFor puts pages two to a sheet between the covers', () => {
   expect(leavesFor(2)).toHaveLength(3);
 });
 
-test('turnedFor and spreadFor show each page in the right place', () => {
+test('turnedFor and sidesFor show each page in the right place', () => {
   const pageCount = 5;
   const leaves = leavesFor(pageCount);
-  for (let page = 0; page < pageCount; page += 1) {
-    const turned = turnedFor(page);
-    const [left, right] = spreadFor(page, pageCount);
-    // The left page is the back of the last turned leaf; the right is the front of the next.
-    expect(left === null ? leaves[turned - 1].back : left).toBe(leaves[turned - 1].back);
-    expect(right === null ? 'blank' : right).toBe(leaves[turned].front);
-    expect([left, right]).toContain(page);
-  }
-  expect(spreadFor(0, 5)).toEqual([null, 0]);
-  expect(spreadFor(4, 5)).toEqual([3, 4]);
-  expect(spreadFor(3, 4)).toEqual([3, null]);
+  for (let page = 0; page < pageCount; page += 1) expect(sidesFor(leaves, turnedFor(page))).toContain(page);
+  expect(sidesFor(leaves, 0)).toEqual([null, 'cover']);
+  expect(sidesFor(leaves, 1)).toEqual(['inside', 0]);
+  expect(sidesFor(leaves, 3)).toEqual([3, 4]);
+  expect(sidesFor(leavesFor(4), 3)).toEqual([3, 'blank']);
+  expect(lastSpread(5)).toBe(3);
+  expect(lastSpread(4)).toBe(3);
+  expect(lastSpread(1)).toBe(1);
+});
+
+test('spreadLabel names what is in view', () => {
+  expect(spreadLabel([null, 'cover'])).toBe('Front cover');
+  expect(spreadLabel(['inside', 0])).toBe('Inside cover and page 1');
+  expect(spreadLabel([1, 2])).toBe('Pages 2 and 3');
+  expect(spreadLabel([3, 'blank'])).toBe('Page 4');
 });
 
 test('pagesNear covers the open spread and nearby sheets only', () => {

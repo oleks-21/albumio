@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Popover from '@mui/material/Popover';
 import TextField from '@mui/material/TextField';
 import MenuItem from '@mui/material/MenuItem';
+import ListSubheader from '@mui/material/ListSubheader';
 import Slider from '@mui/material/Slider';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
@@ -13,8 +14,26 @@ import FormatItalicIcon from '@mui/icons-material/FormatItalic';
 import FormatAlignLeftIcon from '@mui/icons-material/FormatAlignLeft';
 import FormatAlignCenterIcon from '@mui/icons-material/FormatAlignCenter';
 import FormatAlignRightIcon from '@mui/icons-material/FormatAlignRight';
-import { BOOK_FONTS } from './bookApi';
-import { fontStack } from './pageLayout';
+import { FONT_GROUPS, fontStack } from './pageLayout';
+import { isLight } from './drawPage';
+import { textEffectStyle } from './BookArt';
+import { useResolvedScheme } from '../common/ColorModeToggle';
+
+const EFFECTS = [
+  { value: 'none', name: 'None' },
+  { value: 'outline', name: 'Outline' },
+  { value: 'shadow', name: 'Shadow' },
+];
+
+/**
+ * A thin halo for the text box only (never saved), so dark text stays
+ * readable on the dark theme's popup and light text on the light one.
+ */
+function contrastHalo(color, dark) {
+  if (dark === isLight(color)) return null;
+  const c = dark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.85)';
+  return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => `${x}px ${y}px 0 ${c}`).join(', ');
+}
 
 const TEXT_COLORS = [
   { value: '#1f1d16', name: 'Ink' },
@@ -27,9 +46,23 @@ const TEXT_COLORS = [
   { value: '#fbf6ee', name: 'Cream' },
 ];
 
+/** How the text box shows the draft: its font, color and effect, plus the contrast halo. */
+function fieldText(draft, dark) {
+  const effect = textEffectStyle({ effectColor: '#000000', ...draft }, '1em');
+  const halo = contrastHalo(draft.color, dark);
+  return {
+    fontFamily: fontStack(draft.font),
+    fontWeight: draft.bold ? 700 : 400,
+    fontStyle: draft.italic ? 'italic' : 'normal',
+    color: draft.color,
+    ...effect,
+    textShadow: [effect.textShadow, halo].filter(Boolean).join(', ') || undefined,
+  };
+}
+
 /**
  * The one small text editor used for cover titles and page notes: text,
- * font, size, color, bold/italic and alignment. `anchor` is an element or
+ * font, size, color, outline or shadow, bold/italic and alignment. `anchor` is an element or
  * `{ top, left }` in viewport pixels. `onDone(text)` gets the full text object.
  */
 export default function TextStyleDialog({
@@ -38,6 +71,7 @@ export default function TextStyleDialog({
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState('');
   const [wasOpen, setWasOpen] = useState(open);
+  const { resolved } = useResolvedScheme();
 
   // Start from `value` each time the popup opens, not on every parent render.
   if (open !== wasOpen) {
@@ -61,7 +95,7 @@ export default function TextStyleDialog({
       setError('Type some text first.');
       return;
     }
-    onDone({ ...draft, text });
+    onDone({ ...draft, text, effect: draft.effect || 'none', effectColor: draft.effectColor || '#000000' });
   };
 
   return (
@@ -86,20 +120,15 @@ export default function TextStyleDialog({
           error={Boolean(error)}
           helperText={error || ' '}
           inputProps={{ maxLength }}
-          InputProps={{
-            sx: {
-              fontFamily: fontStack(draft.font),
-              fontWeight: draft.bold ? 700 : 400,
-              fontStyle: draft.italic ? 'italic' : 'normal',
-              color: draft.color,
-              backgroundColor: draft.color === '#fbf6ee' ? '#3b2a20' : undefined,
-            },
-          }}
+          InputProps={{ sx: { '& textarea, & input': fieldText(draft, resolved === 'dark') } }}
           // A plain Enter adds a line in notes; Ctrl/Cmd+Enter finishes.
           onKeyDown={(e) => { if (multiline && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) done(e); }}
         />
-        <TextField select label="Font" value={draft.font} onChange={(e) => set({ font: e.target.value })} size="small">
-          {BOOK_FONTS.map((f) => <MenuItem key={f} value={f} sx={{ fontFamily: fontStack(f) }}>{f}</MenuItem>)}
+        <TextField select label="Font" value={draft.font} onChange={(e) => set({ font: e.target.value })} size="small" SelectProps={{ MenuProps: { slotProps: { paper: { sx: { maxHeight: 360 } } } } }}>
+          {FONT_GROUPS.flatMap((g) => [
+            <ListSubheader key={g.label}>{g.label}</ListSubheader>,
+            ...g.fonts.map((f) => <MenuItem key={f} value={f} sx={{ fontFamily: fontStack(f) }}>{f}</MenuItem>),
+          ])}
         </TextField>
         <Stack direction="row" spacing={2} alignItems="center">
           <Typography id="text-size-label" variant="body2" sx={{ minWidth: 32 }}>Size</Typography>
@@ -135,6 +164,30 @@ export default function TextStyleDialog({
               onChange={(e) => set({ color: e.target.value })}
             />
           </div>
+        </div>
+        <div>
+          <Typography id="text-effect-label" variant="body2" sx={{ mb: 1 }}>Outline or shadow</Typography>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <ToggleButtonGroup
+              size="small"
+              exclusive
+              value={draft.effect || 'none'}
+              onChange={(e, v) => v && set({ effect: v })}
+              aria-labelledby="text-effect-label"
+              sx={{ flex: 1, '& .MuiToggleButton-root': { flex: 1, textTransform: 'none' } }}
+            >
+              {EFFECTS.map((f) => <ToggleButton key={f.value} value={f.value}>{f.name}</ToggleButton>)}
+            </ToggleButtonGroup>
+            {(draft.effect || 'none') !== 'none' && (
+              <input
+                type="color"
+                aria-label={draft.effect === 'outline' ? 'Outline color' : 'Shadow color'}
+                className="book-swatch book-swatch--custom book-swatch--effect"
+                value={draft.effectColor || '#000000'}
+                onChange={(e) => set({ effectColor: e.target.value })}
+              />
+            )}
+          </Stack>
         </div>
         <Stack direction="row" spacing={1} justifyContent="space-between">
           <ToggleButtonGroup

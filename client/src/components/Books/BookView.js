@@ -13,6 +13,8 @@ import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import ZoomInIcon from '@mui/icons-material/ZoomIn';
+import ZoomOutIcon from '@mui/icons-material/ZoomOut';
 import { useBook } from './useBooks';
 import BookDialog from './BookDialog';
 import { BookCover, PageView } from './BookArt';
@@ -21,44 +23,54 @@ import HostSignInPrompt from '../Events/HostSignInPrompt';
 import useLibraryImages from '../Album/useLibraryImages';
 import { hasWebGL, prefersReducedMotion } from './webgl';
 import SceneBoundary from './SceneBoundary';
+import { insideOf, lastSpread, leavesFor, sidesFor, spreadLabel, turnedFor } from './bookSpread';
 import { useResolvedScheme } from '../common/ColorModeToggle';
 
 const isEmpty = (page) => page.items.length === 0 && !page.strokes?.length;
+const MAX_ZOOM = 3;
 
 // The canvas editor (and Konva) loads only when a page is edited.
 const PageEditor = lazy(() => import('./PageEditor'));
 // The 3D book (three.js) loads only where WebGL works; elsewhere the 2D page shows.
 const BookScene = lazy(() => import('./BookScene'));
 
-/** One open book: page through it, add and delete pages, edit the cover or delete the book. */
+/**
+ * One open book, shown a spread at a time from the front cover: turn the
+ * pages, edit either side of the spread (the inside cover too), add and
+ * delete pages, edit the cover or delete the book.
+ */
 export default function BookView({ bookId, onOpenAuth }) {
   const navigate = useNavigate();
   const email = useSelector((state) => state.user.email);
   const { images } = useLibraryImages(email);
   const photos = useMemo(() => new Map(images.map((img) => [img.name, img.url])), [images]);
   const { book, error, load, update, addPage, savePage, deletePage, remove } = useBook(bookId, true);
-  const [index, setIndex] = useState(0);
+  const [spread, setSpread] = useState(0); // sheets turned; 0 is the closed front cover
+  const [zoom, setZoom] = useState(1);
   const [actionError, setActionError] = useState(null);
   const [dialog, setDialog] = useState(null); // 'cover' | 'deletePage' | 'deleteBook' | 'editPage'
-  // The page being edited, fixed when the editor opens: a reload after a conflict may shift `current`.
-  const [editing, setEditing] = useState(null); // { page, number }
+  // The page being edited, fixed when the editor opens: a reload after a conflict may shift pages.
+  const [editing, setEditing] = useState(null); // { page, title, index (null when unnumbered) }
+  const [deleting, setDeleting] = useState(null); // page index
   const [pending, setPending] = useState(false);
   const [webgl, setWebgl] = useState(hasWebGL);
   const { resolved } = useResolvedScheme();
 
   const count = book?.pages.length || 0;
-  const current = Math.min(index, Math.max(count - 1, 0));
-  const go = (i) => setIndex(Math.max(0, Math.min(count - 1, i)));
+  const last = count ? lastSpread(count) : 0;
+  const turned = Math.min(spread, last);
+  const go = (t) => setSpread(Math.max(0, Math.min(last, t)));
+  const zoomTo = (z) => setZoom(Math.round(Math.max(1, Math.min(MAX_ZOOM, z)) * 100) / 100);
 
   useEffect(() => {
     const onKey = (e) => {
       if (dialog || e.target.closest?.('input, textarea, [contenteditable="true"]')) return;
-      if (e.key === 'ArrowLeft') setIndex((i) => Math.max(0, i - 1));
-      if (e.key === 'ArrowRight') setIndex((i) => Math.min(count - 1, i + 1));
+      if (e.key === 'ArrowLeft') setSpread((t) => Math.max(0, Math.min(last, t) - 1));
+      if (e.key === 'ArrowRight') setSpread((t) => Math.min(last, t + 1));
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [count, dialog]);
+  }, [last, dialog]);
 
   const run = async (action) => {
     setPending(true);
@@ -87,7 +99,56 @@ export default function BookView({ bookId, onOpenAuth }) {
   }
   if (!book) return <div className="book-page-wrap"><div className="book-reader is-placeholder" aria-busy="true" aria-label="Loading book" /></div>;
 
-  const page = book.pages[current];
+  const sides = sidesFor(leavesFor(count), turned);
+  const inView = sides.filter(Number.isInteger);
+  const label = `${spreadLabel(sides)}${inView.length ? ` of ${count}` : ''}`;
+  const inside = insideOf(book);
+  const pageLabel = (i) => `Page ${i + 1} of ${count}${isEmpty(book.pages[i]) ? ', empty' : ''}`;
+
+  const addAfter = () => run(async () => {
+    const after = inView.length ? inView[inView.length - 1] : null;
+    await addPage(after === null ? null : book.pages[after].id);
+    // Not go(): its page count is from before the new page.
+    setSpread(turnedFor(after === null ? 0 : after + 1));
+  });
+
+  // The 2D view of one side of the spread.
+  const flat = (s) => {
+    if (s === 'cover') return <BookCover book={book} className="book-cover--flat" />;
+    if (s === 'inside') return <PageView page={inside} photos={photos} label="Inside cover" />;
+    if (Number.isInteger(s)) return <PageView page={book.pages[s]} photos={photos} numbering={book.numbering} index={s} label={pageLabel(s)} />;
+    if (s === 'back') return <span className="book-flat book-flat--back" style={{ backgroundColor: book.coverColor }} />;
+    return s === 'blank' ? <span className="book-flat" /> : null;
+  };
+
+  // Edit (and delete) buttons for what's in view.
+  const sideActions = (s) => {
+    if (s === 'cover') {
+      return <Button key="cover" variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => setDialog('cover')}>Edit cover</Button>;
+    }
+    if (s === 'inside') {
+      return (
+        <Button key="inside" variant="contained" startIcon={<EditOutlinedIcon />} disabled={pending} onClick={() => { setEditing({ page: inside, title: 'Edit inside cover', index: null }); setDialog('editPage'); }}>
+          Edit inside cover
+        </Button>
+      );
+    }
+    if (!Number.isInteger(s)) return null;
+    return (
+      <span key={s} className="book-reader__side">
+        <Button variant="contained" startIcon={<EditOutlinedIcon />} disabled={pending} onClick={() => { setEditing({ page: book.pages[s], title: `Edit page ${s + 1}`, index: s }); setDialog('editPage'); }}>
+          Edit page {s + 1}
+        </Button>
+        <Tooltip title={count === 1 ? 'A book needs at least one page' : `Delete page ${s + 1}`}>
+          <span>
+            <IconButton aria-label={`Delete page ${s + 1}`} color="error" disabled={pending || count === 1} onClick={() => { setDeleting(s); setDialog('deletePage'); }}>
+              <DeleteOutlineIcon />
+            </IconButton>
+          </span>
+        </Tooltip>
+      </span>
+    );
+  };
 
   return (
     <div className="book-page-wrap">
@@ -99,8 +160,7 @@ export default function BookView({ bookId, onOpenAuth }) {
         </div>
       </div>
 
-      <div className={`book-reader${webgl ? ' book-reader--3d' : ''}`}>
-        {!webgl && <BookCover book={book} className="book-cover--side" />}
+      <div className="book-reader">
         <div className="book-reader__main">
           <Typography variant="h1" sx={{ fontSize: { xs: '1.75rem', md: '2.25rem' } }}>{book.title.text}</Typography>
           {actionError && (
@@ -109,58 +169,50 @@ export default function BookView({ bookId, onOpenAuth }) {
             </Alert>
           )}
           {webgl ? (
-            <SceneBoundary onFail={() => setWebgl(false)}>
-              <Suspense fallback={<div className="book-scene is-placeholder" aria-hidden="true" />}>
-                <BookScene
-                  book={book}
-                  current={current}
-                  photos={photos}
-                  onStep={(step) => go(current + step)}
-                  reducedMotion={prefersReducedMotion()}
-                  dark={resolved === 'dark'}
-                  onFail={() => setWebgl(false)}
-                />
-              </Suspense>
-            </SceneBoundary>
+            <div className="book-scene-wrap">
+              <SceneBoundary onFail={() => setWebgl(false)}>
+                <Suspense fallback={<div className="book-scene is-placeholder" aria-hidden="true" />}>
+                  <BookScene
+                    book={book}
+                    turned={turned}
+                    photos={photos}
+                    onStep={(step) => go(turned + step)}
+                    zoom={zoom}
+                    onZoom={zoomTo}
+                    reducedMotion={prefersReducedMotion()}
+                    dark={resolved === 'dark'}
+                    onFail={() => setWebgl(false)}
+                  />
+                </Suspense>
+              </SceneBoundary>
+              <div className="book-zoom" role="group" aria-label="Zoom">
+                <Tooltip title="Zoom out"><span><IconButton aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.5)} disabled={zoom <= 1}><ZoomOutIcon /></IconButton></span></Tooltip>
+                <Tooltip title="Zoom in"><span><IconButton aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.5)} disabled={zoom >= MAX_ZOOM}><ZoomInIcon /></IconButton></span></Tooltip>
+              </div>
+            </div>
           ) : (
-            <div className="book-reader__page">
-              <PageView
-                page={page}
-                photos={photos}
-                numbering={book.numbering}
-                index={current}
-                label={`Page ${current + 1} of ${count}${isEmpty(page) ? ', empty' : ''}`}
-              />
+            <div className={`book-spread${turned === 0 ? ' is-closed' : ''}`}>
+              {sides.map((s, k) => s !== null && <div key={k} className="book-spread__side">{flat(s)}</div>)}
             </div>
           )}
-          {isEmpty(page) && (
-            <Typography variant="body2" color="text.secondary">This page is empty. Choose Edit page to add photos and notes.</Typography>
+          {inView.length > 0 && inView.every((i) => isEmpty(book.pages[i])) && (
+            <Typography variant="body2" color="text.secondary">
+              {inView.length === 1 ? 'This page is empty.' : 'These pages are empty.'} Choose Edit page to add photos, notes and drawings.
+            </Typography>
           )}
           <div className="book-reader__nav">
-            <Tooltip title="Previous page">
-              <span><IconButton aria-label="Previous page" onClick={() => go(current - 1)} disabled={current === 0}><ChevronLeftIcon /></IconButton></span>
+            <Tooltip title="Previous pages">
+              <span><IconButton aria-label="Previous pages" onClick={() => go(turned - 1)} disabled={turned === 0}><ChevronLeftIcon /></IconButton></span>
             </Tooltip>
-            <Typography aria-live="polite">Page {current + 1} of {count}</Typography>
-            <Tooltip title="Next page">
-              <span><IconButton aria-label="Next page" onClick={() => go(current + 1)} disabled={current >= count - 1}><ChevronRightIcon /></IconButton></span>
+            <Typography aria-live="polite" sx={{ minWidth: 0, textAlign: 'center' }}>{label}</Typography>
+            <Tooltip title="Next pages">
+              <span><IconButton aria-label="Next pages" onClick={() => go(turned + 1)} disabled={turned >= last}><ChevronRightIcon /></IconButton></span>
             </Tooltip>
           </div>
           <div className="book-reader__nav">
-            <Button variant="contained" startIcon={<EditOutlinedIcon />} disabled={pending} onClick={() => { setEditing({ page, number: current + 1 }); setDialog('editPage'); }}>
-              Edit page
-            </Button>
-            <Button
-              startIcon={<AddIcon />}
-              disabled={pending}
-              onClick={() => run(async () => {
-                await addPage(page.id);
-                setIndex(current + 1);
-              })}
-            >
-              Add page after
-            </Button>
-            <Button color="error" startIcon={<DeleteOutlineIcon />} disabled={pending || count === 1} onClick={() => setDialog('deletePage')}>
-              Delete page
+            {sides.map(sideActions)}
+            <Button startIcon={<AddIcon />} disabled={pending} onClick={addAfter}>
+              {inView.length ? `Add page after ${inView[inView.length - 1] + 1}` : 'Add page at the start'}
             </Button>
           </div>
         </div>
@@ -170,8 +222,9 @@ export default function BookView({ bookId, onOpenAuth }) {
         <Suspense fallback={<div className="book-loading" role="status" aria-label="Opening the page editor"><CircularProgress /></div>}>
           <PageEditor
             page={editing.page}
-            pageNumber={editing.number}
-            numbering={book.numbering}
+            title={editing.title}
+            numbering={editing.index === null ? null : book.numbering}
+            index={editing.index ?? 0}
             images={images}
             photos={photos}
             onSave={(content) => savePage(editing.page.id, content)}
@@ -189,11 +242,11 @@ export default function BookView({ bookId, onOpenAuth }) {
         }}
       />
       <ConfirmDialog
-        open={dialog === 'deletePage'}
-        title={`Delete page ${current + 1}?`}
+        open={dialog === 'deletePage' && deleting !== null}
+        title={`Delete page ${(deleting ?? 0) + 1}?`}
         confirmLabel="Delete page"
-        onConfirm={() => deletePage(page.id)}
-        onClose={() => setDialog(null)}
+        onConfirm={() => deletePage(book.pages[deleting].id)}
+        onClose={() => { setDialog(null); setDeleting(null); }}
       >
         Its photos and notes are removed from this book. The photos stay in your library.
       </ConfirmDialog>

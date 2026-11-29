@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Stage, Layer, Group, Shape, Text, Transformer } from 'react-konva';
+import { Stage, Layer, Group, Line, Shape, Text, Transformer } from 'react-konva';
 import { thumbUrl } from '../Album/PhotoCard';
-import { PAGE_RATIO, fontStack } from './pageLayout';
+import { PAGE_RATIO, effectMetrics, fontStack, shapePoints, snapOffset } from './pageLayout';
 import { drawBackground, drawPageNumber, drawPhoto, drawStrokes, loadImage } from './drawPage';
 
 // A circular-arrow cursor for the rotate handle (crosshair where SVG cursors aren't supported).
@@ -11,6 +11,8 @@ const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
 const MIN_STEP = 0.0015; // skip pointer moves smaller than this (page fractions)
 const MAX_POINTS = 2000; // numbers per stroke, as the server allows
 const NO_STROKES = [];
+const SNAP_PX = 6; // how close an edge or center must come to a line to snap to it
+const SNAP_COLOR = '#d9468f';
 
 const round = (v) => Math.round(v * 10000) / 10000;
 const native = (context) => context._context;
@@ -45,15 +47,26 @@ function PhotoItem({ item, url, W, H, common }) {
 
 const fontStyle = (t) => [t.italic && 'italic', t.bold && 'bold'].filter(Boolean).join(' ') || 'normal';
 
+/** Konva props for a note's outline or shadow, matching drawPage's fillStyledText. */
+function effectProps(item, px) {
+  const m = effectMetrics(px);
+  if (item.effect === 'outline') return { stroke: item.effectColor, strokeWidth: Math.max(1, m.outline), fillAfterStrokeEnabled: true, lineJoin: 'round' };
+  if (item.effect === 'shadow') return { shadowColor: item.effectColor, shadowBlur: m.blur, shadowOffset: { x: m.dx, y: m.dy }, shadowOpacity: 0.55 };
+  return {};
+}
+
 /**
  * A page drawn on a canvas with Konva, through the shared drawPage.js
  * functions. Read-only by default; with `editable`, items can be selected,
  * dragged, scaled and rotated (changes come back through `onChange` as page
  * fractions), and with `drawMode` the pointer draws strokes (`onStroke`)
- * with `brush` instead. Drawing sits above photos and notes.
+ * with `brush` instead: freehand, or a shape when `brush.shape` is set.
+ * Drawing sits above photos and notes. With `snap` ({ lines: guide
+ * positions in %, grid }), dragged items snap to the page edges and
+ * center, the guides, the squared paper's grid and the other items.
  */
 export default function KonvaPage({
-  page, width, photos, numbering, index = 0, editable = false, selectedId = null, drawMode = false, brush,
+  page, width, photos, numbering, index = 0, editable = false, selectedId = null, drawMode = false, brush, snap = null,
   onSelect, onChange, onEditText, onPageDoubleTap, onStroke, stageRef,
 }) {
   const W = width;
@@ -63,6 +76,8 @@ export default function KonvaPage({
   const stage = stageRef || localStage;
   const cursorLock = useRef(null);
   const [draft, setDraft] = useState(null);
+  const shapeStart = useRef(null);
+  const [snapped, setSnapped] = useState(null); // { x, y } lines in px while a drag is snapped
   const selected = page.items.find((i) => i.id === selectedId);
   const strokes = page.strokes || NO_STROKES;
   const interactive = editable && !drawMode;
@@ -102,12 +117,19 @@ export default function KonvaPage({
 
   const startStroke = () => {
     const p = pointer();
-    if (p) setDraft({ type: brush.type, color: brush.color, size: brush.size, opacity: brush.opacity, points: p });
+    if (!p) return;
+    shapeStart.current = brush.shape ? p : null;
+    setDraft({ type: brush.type, color: brush.color, size: brush.size, opacity: brush.opacity, points: p });
   };
   const extendStroke = () => {
     if (!draft) return;
     const p = pointer();
     if (!p) return;
+    if (shapeStart.current) {
+      // The arrowhead grows with the brush, so thick arrows keep a visible head.
+      setDraft({ ...draft, points: shapePoints(brush.shape, shapeStart.current, p, Math.max(0.03, (brush.size * 3) / 1000)) });
+      return;
+    }
     const pts = draft.points;
     if (Math.hypot(p[0] - pts[pts.length - 2], p[1] - pts[pts.length - 1]) < MIN_STEP) return;
     if (pts.length + 2 > MAX_POINTS) {
@@ -119,8 +141,37 @@ export default function KonvaPage({
     setDraft({ ...draft, points: [...pts, ...p] });
   };
   const endStroke = () => {
-    if (draft) onStroke?.(draft);
+    // A shape needs a drag; a tap leaves nothing (a freehand tap leaves a dot).
+    if (draft && !(shapeStart.current && draft.points.length <= 2)) onStroke?.(draft);
+    shapeStart.current = null;
     setDraft(null);
+  };
+
+  /** Lines a dragged item can snap to, in px: page edges and center, guides, grid, other items. */
+  const snapTargets = (id) => {
+    const xs = [0, W / 2, W, ...snap.lines.map((p) => (p / 100) * W)];
+    const ys = [0, H / 2, H, ...snap.lines.map((p) => (p / 100) * H)];
+    if (snap.grid) {
+      // The squared paper's spacing (drawPage's 'grid' pattern).
+      for (let v = W / 16; v < W - 1; v += W / 16) xs.push(v);
+      for (let v = W / 16; v < H - 1; v += W / 16) ys.push(v);
+    }
+    for (const other of page.items) {
+      const node = other.id !== id && stage.current?.findOne(`#${other.id}`);
+      if (!node) continue;
+      const r = node.getClientRect({ relativeTo: node.getLayer(), skipShadow: true, skipStroke: true });
+      xs.push(r.x, r.x + r.width / 2, r.x + r.width);
+      ys.push(r.y, r.y + r.height / 2, r.y + r.height);
+    }
+    return { x: xs, y: ys };
+  };
+  const snapDrag = (e, id) => {
+    if (!snap) return;
+    const node = e.target;
+    const box = node.getClientRect({ relativeTo: node.getLayer(), skipShadow: true, skipStroke: true });
+    const { dx, dy, lines } = snapOffset(box, snapTargets(id), SNAP_PX);
+    node.position({ x: node.x() + dx, y: node.y() + dy });
+    setSnapped((prev) => (prev?.x === lines.x && prev?.y === lines.y ? prev : lines));
   };
 
   const pageTap = (e) => {
@@ -166,7 +217,9 @@ export default function KonvaPage({
             onMouseEnter: () => setCursor('move'),
             onMouseLeave: () => setCursor(''),
             onDragStart: () => setCursor('grabbing'),
+            onDragMove: (e) => snapDrag(e, item.id),
             onDragEnd: (e) => {
+              setSnapped(null);
               setCursor('move');
               onChange?.(item.id, { x: e.target.x() / W, y: e.target.y() / H });
             },
@@ -196,6 +249,7 @@ export default function KonvaPage({
               fill={item.color}
               align={item.align}
               lineHeight={1.25}
+              {...effectProps(item, (item.size * W) / 1000)}
               wrap="word"
               // Resize the wrap width, not the glyphs, while a side handle is dragged.
               onTransform={(e) => {
@@ -238,6 +292,8 @@ export default function KonvaPage({
       </Layer>
       <Layer listening={false}>
         {drawing && <Shape sceneFunc={(context) => native(context).drawImage(drawing, 0, 0, W, H)} />}
+        {snapped?.x != null && <Line points={[snapped.x, 0, snapped.x, H]} stroke={SNAP_COLOR} strokeWidth={1} dash={[4, 4]} />}
+        {snapped?.y != null && <Line points={[0, snapped.y, W, snapped.y]} stroke={SNAP_COLOR} strokeWidth={1} dash={[4, 4]} />}
         {numbering?.enabled && <Shape sceneFunc={(context) => drawPageNumber(native(context), numbering, index, page.background, W, H)} />}
       </Layer>
     </Stage>

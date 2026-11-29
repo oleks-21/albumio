@@ -21,7 +21,10 @@ export const bookApi = {
     hostJson(`${base(id)}/pages`, { method: 'POST', json: { version, after }, fallback: 'Could not add a page.' })
       .then((b) => b.book),
   savePage: (id, pageId, { version, background, pattern, items, strokes }) =>
-    hostJson(page(id, pageId), { method: 'PUT', json: { version, background, pattern, items, strokes }, fallback: 'Could not save the page.' })
+    // The inside of the front cover saves like a page, at its own address.
+    hostJson(pageId === 'inside' ? `${base(id)}/inside` : page(id, pageId), {
+      method: 'PUT', json: { version, background, pattern, items, strokes }, fallback: 'Could not save the page.',
+    })
       .then((b) => b.book),
   deletePage: (id, pageId, { version }) =>
     hostJson(page(id, pageId), { method: 'DELETE', json: { version }, fallback: 'Could not delete the page.' })
@@ -29,7 +32,7 @@ export const bookApi = {
 };
 
 // Fonts the server accepts; the client loads them before drawing text.
-export const BOOK_FONTS = ['Fraunces', 'Inter', 'Lora', 'Work Sans', 'Caveat', 'Kalam'];
+export { BOOK_FONTS } from './pageLayout';
 export const COVER_COLORS = [
   { value: '#8a4b2d', name: 'Sienna' },
   { value: '#a65a28', name: 'Rust' },

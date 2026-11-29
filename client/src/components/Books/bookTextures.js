@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace, RepeatWrapping } from 'three';
-import { fontStack } from './pageLayout';
+import { fontStack, titleBox } from './pageLayout';
+import { fillStyledText } from './drawPage';
 import { wrapLines } from './shelfLayout';
 
 const fontFor = (t, px) => `${t.italic ? 'italic ' : ''}${t.bold ? 700 : 400} ${px}px ${fontStack(t.font)}`;
@@ -33,17 +34,18 @@ export function coverTexture(book, width = 512) {
 
   const { title } = book;
   const px = (title.size * width) / 1000;
-  const pad = width * 0.12;
-  const boxWidth = width - pad * 2;
+  const box = titleBox(title);
+  const boxWidth = box.w * width;
+  const left = box.cx * width - boxWidth / 2;
   ctx.font = fontFor(title, px);
   ctx.fillStyle = title.color;
   ctx.textBaseline = 'middle';
   ctx.textAlign = title.align;
   const lines = wrapLines(ctx, title.text, boxWidth);
   const lineHeight = px * 1.1;
-  const x = { left: pad, center: width / 2, right: width - pad }[title.align];
-  const top = height / 2 - ((lines.length - 1) * lineHeight) / 2;
-  lines.forEach((line, i) => ctx.fillText(line, x, top + i * lineHeight));
+  const x = { left, center: box.cx * width, right: left + boxWidth }[title.align];
+  const top = box.cy * height - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((line, i) => fillStyledText(ctx, title, px, line, x, top + i * lineHeight));
   return texture(c);
 }
 
@@ -75,7 +77,7 @@ export function spineTexture(book, thickness, height) {
   ctx.fillStyle = title.color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 0, 0);
+  fillStyledText(ctx, title, px, text, 0, 0);
   ctx.restore();
   return texture(c);
 }
