@@ -1,4 +1,4 @@
-import { drawBackground, drawPage, drawPageNumber, drawPhoto, drawStrokes, fillStyledText, inkFor, sideOf } from './drawPage';
+import { drawBackground, drawCover, drawPage, drawPageNumber, drawPhoto, drawStrokes, fillStyledText, inkFor, sideOf } from './drawPage';
 
 /** A 2D context stand-in that records every call and property set. */
 function recorder() {
@@ -72,6 +72,21 @@ test('strokes use the photo editor stroke types; the eraser cuts out', () => {
   expect(r.calls).toContainEqual(['lineTo', 200, 0.2 * H]);
   expect(r.calls).toContainEqual(['=globalCompositeOperation', 'destination-out']);
   expect(r.calls).toContainEqual(['=lineWidth', 20]);
+});
+
+test('filled shapes fill in the stroke color; the cover draws its title and drawing', () => {
+  const r = recorder();
+  drawStrokes(r.ctx, [{ type: 'round', color: '#2f6db5', size: 4, opacity: 1, fill: true, points: [0.1, 0.1, 0.3, 0.1, 0.2, 0.3, 0.1, 0.1] }], W, H);
+  expect(r.calls).toContainEqual(['=fillStyle', '#2f6db5']);
+  expect(r.count('fill')).toBe(1);
+
+  const cover = recorder();
+  const drawing = recorder();
+  const book = { coverColor: '#8a4b2d', title: { text: 'Summer', font: 'Fraunces', size: 120, color: '#fbf6ee', bold: false, italic: false, align: 'center' }, coverStrokes: [{ type: 'round', color: '#000000', size: 6, opacity: 1, points: [0.1, 0.1, 0.2, 0.2] }] };
+  drawCover(cover.ctx, book, W, H, () => ({ ctx: drawing.ctx, canvas: 'layer' }));
+  expect(cover.calls).toContainEqual(['fillText', 'Summer', 500, H / 2]);
+  expect(drawing.count('stroke')).toBe(1);
+  expect(cover.calls).toContainEqual(['drawImage', 'layer', 0, 0]);
 });
 
 test('page numbers follow the book settings and the page side', () => {

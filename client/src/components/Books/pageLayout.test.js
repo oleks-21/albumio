@@ -68,6 +68,11 @@ test('shapePoints turns a drag into a shape outline in page fractions', () => {
   expect(Math.sign(arrow[5] - 0.5)).toBe(-Math.sign(arrow[9] - 0.5));
   expect(arrow[8]).toBeLessThan(0.5);
   expect(shapePoints('rect', [-1, 0], [2, 1])).toEqual([-0.5, 0, 1.5, 0, 1.5, 1, -0.5, 1, -0.5, 0]);
+  expect(shapePoints('triangle', [0.2, 0.2], [0.6, 0.6])).toEqual([0.4, 0.2, 0.6, 0.6, 0.2, 0.6, 0.4, 0.2]);
+  const star = shapePoints('star', [0.2, 0.2], [0.6, 0.6]);
+  expect(star).toHaveLength(22);
+  expect(star.slice(0, 2)).toEqual([0.4, 0.2]);
+  expect(star.slice(-2)).toEqual([0.4, 0.2]);
 });
 
 test('titleBox narrows the title near the cover edges', () => {

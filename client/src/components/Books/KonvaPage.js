@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Stage, Layer, Group, Line, Shape, Text, Transformer } from 'react-konva';
+import { Stage, Layer, Group, Line, Rect, Shape, Text, Transformer } from 'react-konva';
 import { thumbUrl } from '../Album/PhotoCard';
 import { PAGE_RATIO, effectMetrics, fontStack, shapePoints, snapOffset } from './pageLayout';
 import { drawBackground, drawPageNumber, drawPhoto, drawStrokes, loadImage } from './drawPage';
+import { moveStroke, strokeAt, strokesIn, unionBox } from './strokeHit';
 
 // A circular-arrow cursor for the rotate handle (crosshair where SVG cursors aren't supported).
 const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
@@ -13,6 +14,8 @@ const MAX_POINTS = 2000; // numbers per stroke, as the server allows
 const NO_STROKES = [];
 const SNAP_PX = 6; // how close an edge or center must come to a line to snap to it
 const SNAP_COLOR = '#d9468f';
+const SELECT_COLOR = '#a65a28';
+const BOX_PX = 4; // a press that moves less than this is a click, not a box
 
 const round = (v) => Math.round(v * 10000) / 10000;
 const native = (context) => context._context;
@@ -55,19 +58,29 @@ function effectProps(item, px) {
   return {};
 }
 
+/** A box in px from two corners. */
+const boxOf = ({ a, b }) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) });
+const overlaps = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+const toggle = (list, v) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
+
 /**
  * A page drawn on a canvas with Konva, through the shared drawPage.js
- * functions. Read-only by default; with `editable`, items can be selected,
- * dragged, scaled and rotated (changes come back through `onChange` as page
+ * functions. Read-only by default; with `editable`, items can be selected
+ * (`selectedIds`; click, Shift-click, or drag a box on the paper), dragged,
+ * scaled and rotated (changes come back through `onChange` as page
  * fractions), and with `drawMode` the pointer draws strokes (`onStroke`)
  * with `brush` instead: freehand, or a shape when `brush.shape` is set.
+ * With `brush.select`, the pointer picks strokes instead (`selectedStrokes`,
+ * by index) and drags them (`onMoveStrokes`).
  * Drawing sits above photos and notes. With `snap` ({ lines: guide
  * positions in %, grid }), dragged items snap to the page edges and
  * center, the guides, the squared paper's grid and the other items.
+ * `paper(ctx, W, H)` replaces the page background (the cover editor draws the cover).
  */
 export default function KonvaPage({
-  page, width, photos, numbering, index = 0, editable = false, selectedId = null, drawMode = false, brush, snap = null,
-  onSelect, onChange, onEditText, onPageDoubleTap, onStroke, stageRef,
+  page, width, photos, numbering, index = 0, editable = false, selectedIds = [], drawMode = false, brush, snap = null,
+  selectedStrokes = [], paper,
+  onSelect, onChange, onEditText, onPageDoubleTap, onStroke, onSelectStrokes, onMoveStrokes, stageRef,
 }) {
   const W = width;
   const H = width * PAGE_RATIO;
@@ -78,27 +91,38 @@ export default function KonvaPage({
   const [draft, setDraft] = useState(null);
   const shapeStart = useRef(null);
   const [snapped, setSnapped] = useState(null); // { x, y } lines in px while a drag is snapped
-  const selected = page.items.find((i) => i.id === selectedId);
+  const [box, setBox] = useState(null); // { a, b, add } px corners of a selection box being dragged
+  const [moving, setMoving] = useState(null); // { from, dx, dy, ids } px while selected strokes are dragged
+  const many = selectedIds.length > 1;
+  const selected = many ? null : page.items.find((i) => i.id === selectedIds[0]);
   const strokes = page.strokes || NO_STROKES;
   const interactive = editable && !drawMode;
+  const picking = editable && drawMode && brush?.select;
 
+  const selectedKey = selectedIds.join(' ');
   useEffect(() => {
     const tr = transformer.current;
     if (!tr?.nodes) return;
-    const node = selectedId && interactive ? stage.current?.findOne(`#${selectedId}`) : null;
-    tr.nodes(node ? [node] : []);
+    const nodes = interactive ? selectedKey.split(' ').filter(Boolean).map((id) => stage.current?.findOne(`#${id}`)).filter(Boolean) : [];
+    tr.nodes(nodes);
     tr.getLayer()?.batchDraw();
-  }, [selectedId, page.items, stage, interactive]);
+  }, [selectedKey, page.items, stage, interactive]);
 
   const setCursor = (cursor) => {
     const el = stage.current?.container?.();
     if (el) el.style.cursor = cursorLock.current || cursor;
   };
-  useEffect(() => { setCursor(drawMode ? 'crosshair' : ''); }, [drawMode]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setCursor(drawMode && !picking ? 'crosshair' : ''); }, [drawMode, picking]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Strokes as shown: the selected ones follow the pointer while dragged.
+  const shown = useMemo(
+    () => (moving ? strokes.map((s, i) => (moving.ids.includes(i) ? moveStroke(s, moving.dx / W, moving.dy / H) : s)) : strokes),
+    [strokes, moving, W, H],
+  );
 
   // The drawing layer is its own canvas so the eraser only removes strokes.
   const drawing = useMemo(() => {
-    const all = draft ? [...strokes, draft] : strokes;
+    const all = draft ? [...shown, draft] : shown;
     if (!all.length || typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
     canvas.width = Math.ceil(W);
@@ -107,7 +131,7 @@ export default function KonvaPage({
     if (!ctx) return null;
     drawStrokes(ctx, all, W, H);
     return canvas;
-  }, [strokes, draft, W, H]);
+  }, [shown, draft, W, H]);
 
   const isPaper = (e) => e.target === e.target.getStage() || e.target.name() === 'paper';
   const pointer = () => {
@@ -119,7 +143,7 @@ export default function KonvaPage({
     const p = pointer();
     if (!p) return;
     shapeStart.current = brush.shape ? p : null;
-    setDraft({ type: brush.type, color: brush.color, size: brush.size, opacity: brush.opacity, points: p });
+    setDraft({ type: brush.type, color: brush.color, size: brush.size, opacity: brush.opacity, ...(brush.fill && { fill: true }), points: p });
   };
   const extendStroke = () => {
     if (!draft) return;
@@ -174,9 +198,63 @@ export default function KonvaPage({
     setSnapped((prev) => (prev?.x === lines.x && prev?.y === lines.y ? prev : lines));
   };
 
-  const pageTap = (e) => {
-    if (interactive && isPaper(e)) onSelect?.(null);
+  /** Click picks one item, Shift-click adds or removes it; pressing a selected item keeps the group for dragging. */
+  const pick = (id, add) => {
+    if (add) onSelect?.(toggle(selectedIds, id));
+    else if (!selectedIds.includes(id)) onSelect?.([id]);
   };
+
+  const at = () => stage.current.getPointerPosition();
+  // Pressing empty paper starts a selection box (of items, or of strokes while picking).
+  const pressDown = (e) => {
+    const p = at();
+    if (!p) return;
+    const add = e.evt.shiftKey;
+    if (interactive && isPaper(e)) {
+      if (!add) onSelect?.([]);
+      setBox({ a: p, b: p, add });
+    } else if (picking) {
+      const hit = strokeAt(strokes, p.x, p.y, W, H);
+      if (hit < 0) {
+        if (!add) onSelectStrokes?.([]);
+        setBox({ a: p, b: p, add });
+        return;
+      }
+      const ids = add ? toggle(selectedStrokes, hit) : selectedStrokes.includes(hit) ? selectedStrokes : [hit];
+      if (ids !== selectedStrokes) onSelectStrokes?.(ids);
+      if (ids.includes(hit)) setMoving({ from: p, dx: 0, dy: 0, ids });
+    } else if (drawMode) startStroke();
+  };
+  const pressMove = () => {
+    if (box || moving) {
+      const p = at();
+      if (!p) return;
+      if (box) setBox({ ...box, b: p });
+      else setMoving({ ...moving, dx: p.x - moving.from.x, dy: p.y - moving.from.y });
+    } else if (drawMode && !picking) extendStroke();
+  };
+  const pressUp = () => {
+    if (moving) {
+      if (moving.dx || moving.dy) onMoveStrokes?.(moving.ids, moving.dx / W, moving.dy / H);
+      setMoving(null);
+    } else if (box) {
+      const r = boxOf(box);
+      if (r.width > BOX_PX || r.height > BOX_PX) {
+        if (picking) {
+          const hits = strokesIn(strokes, r, W, H);
+          onSelectStrokes?.(box.add ? [...new Set([...selectedStrokes, ...hits])] : hits);
+        } else {
+          const hits = page.items.filter((item) => {
+            const node = stage.current?.findOne(`#${item.id}`);
+            return node && overlaps(node.getClientRect({ relativeTo: node.getLayer(), skipShadow: true, skipStroke: true }), r);
+          }).map((item) => item.id);
+          onSelect?.(box.add ? [...new Set([...selectedIds, ...hits])] : hits);
+        }
+      }
+      setBox(null);
+    } else if (drawMode && !picking) endStroke();
+  };
+  const selectionBox = picking && selectedStrokes.length ? unionBox(shown, selectedStrokes, W, H) : null;
   const pageDoubleTap = (e) => {
     if (!interactive || !isPaper(e)) return;
     const pos = e.target.getStage().getPointerPosition();
@@ -189,19 +267,17 @@ export default function KonvaPage({
       ref={stage}
       width={W}
       height={H}
-      onMouseDown={pageTap}
-      onTouchStart={pageTap}
       onDblClick={pageDoubleTap}
       onDblTap={pageDoubleTap}
-      onPointerDown={drawMode ? startStroke : undefined}
-      onPointerMove={drawMode ? extendStroke : undefined}
-      onPointerUp={drawMode ? endStroke : undefined}
-      onPointerLeave={drawMode ? endStroke : undefined}
+      onPointerDown={editable ? pressDown : undefined}
+      onPointerMove={editable ? pressMove : undefined}
+      onPointerUp={editable ? pressUp : undefined}
+      onPointerLeave={editable ? pressUp : undefined}
     >
       <Layer>
         <Shape
           name="paper"
-          sceneFunc={(context) => drawBackground(native(context), page, W, H)}
+          sceneFunc={(context) => (paper ? paper(native(context), W, H) : drawBackground(native(context), page, W, H))}
           hitFunc={(context, shape) => { context.beginPath(); context.rect(0, 0, W, H); context.closePath(); context.fillStrokeShape(shape); }}
         />
         {page.items.map((item) => {
@@ -212,12 +288,13 @@ export default function KonvaPage({
             rotation: item.rotation,
             draggable: interactive,
             listening: interactive,
-            onMouseDown: () => onSelect?.(item.id),
-            onTouchStart: () => onSelect?.(item.id),
+            onMouseDown: (e) => pick(item.id, e.evt.shiftKey),
+            onTouchStart: () => pick(item.id, false),
             onMouseEnter: () => setCursor('move'),
             onMouseLeave: () => setCursor(''),
             onDragStart: () => setCursor('grabbing'),
-            onDragMove: (e) => snapDrag(e, item.id),
+            // A group moves together (Konva's transformer drags the rest), unsnapped.
+            onDragMove: (e) => !many && snapDrag(e, item.id),
             onDragEnd: (e) => {
               setSnapped(null);
               setCursor('move');
@@ -265,6 +342,7 @@ export default function KonvaPage({
           <Transformer
             ref={transformer}
             keepRatio={selected?.type === 'photo'}
+            resizeEnabled={!many}
             enabledAnchors={selected?.type === 'text'
               ? ['middle-left', 'middle-right']
               : ['top-left', 'top-right', 'bottom-left', 'bottom-right']}
@@ -292,6 +370,8 @@ export default function KonvaPage({
       </Layer>
       <Layer listening={false}>
         {drawing && <Shape sceneFunc={(context) => native(context).drawImage(drawing, 0, 0, W, H)} />}
+        {selectionBox && <Rect {...selectionBox} stroke={SELECT_COLOR} strokeWidth={1} dash={[5, 4]} />}
+        {box && <Rect {...boxOf(box)} stroke={SELECT_COLOR} strokeWidth={1} dash={[5, 4]} fill="rgba(166, 90, 40, 0.08)" />}
         {snapped?.x != null && <Line points={[snapped.x, 0, snapped.x, H]} stroke={SNAP_COLOR} strokeWidth={1} dash={[4, 4]} />}
         {snapped?.y != null && <Line points={[0, snapped.y, W, snapped.y]} stroke={SNAP_COLOR} strokeWidth={1} dash={[4, 4]} />}
         {numbering?.enabled && <Shape sceneFunc={(context) => drawPageNumber(native(context), numbering, index, page.background, W, H)} />}

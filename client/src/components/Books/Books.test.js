@@ -337,7 +337,7 @@ describe('signed-in host', () => {
       expect(within(tools).getByLabelText('Brush color')).toBeInTheDocument();
       expect(within(tools).getByRole('button', { name: 'Eraser' })).toBeInTheDocument();
       expect(within(tools).getByRole('button', { name: 'Dotted' })).toBeInTheDocument();
-      expect(within(tools).getByRole('button', { name: 'Undo stroke' })).toBeDisabled();
+      expect(within(tools).getByRole('button', { name: 'Undo' })).toBeDisabled();
       // Arranging is paused while drawing.
       expect(within(editor).queryByRole('group', { name: 'Photo border' })).not.toBeInTheDocument();
 
@@ -346,6 +346,42 @@ describe('signed-in host', () => {
       const { body } = calls.find((c) => c.method === 'PUT');
       expect(body).toMatchObject({ background: '#e4ebf2', pattern: 'ruled', strokes: [] });
       expect(body.items[0]).toMatchObject({ type: 'photo', frame: 'tape' });
+    });
+
+    test('selects several items at once and removes them together', async () => {
+      const note = (id, text) => ({ id, type: 'text', text, font: 'Caveat', size: 48, color: '#3b2a20', bold: false, italic: false, align: 'left', x: 0.1, y: 0.1, w: 0.6, rotation: 0 });
+      book = makeBook({ pages: [page('page0001', [note('note0001', 'One'), note('note0002', 'Two'), note('note0003', 'Three')])] });
+      const editor = await openEditor();
+      fireEvent.click(within(editor).getByRole('tab', { name: 'Layers (3)' }));
+      fireEvent.click(within(editor).getByRole('button', { name: 'Note: One' }));
+      fireEvent.click(within(editor).getByRole('button', { name: 'Note: Two' }), { shiftKey: true });
+      const group = within(editor).getByRole('group', { name: '2 selected items' });
+      // Single-item actions step aside for a group.
+      expect(within(group).queryByRole('button', { name: 'Edit text' })).not.toBeInTheDocument();
+      expect(within(group).queryByRole('button', { name: 'Bring forward' })).not.toBeInTheDocument();
+      fireEvent.click(within(group).getByRole('button', { name: 'Remove from page' }));
+      expect(within(editor).getAllByRole('button', { name: /^Note:/ }).map((b) => b.textContent)).toEqual(['Note: Three']);
+    });
+
+    test('the drawing tools pick strokes, fill closed shapes and offer quick colors', async () => {
+      book = makeBook({ pages: [{ ...page('page0001'), strokes: [{ type: 'round', color: '#000000', size: 6, opacity: 1, points: [0.1, 0.1, 0.2, 0.2] }] }] });
+      const editor = await openEditor();
+      fireEvent.click(within(editor).getByRole('button', { name: 'Draw' }));
+      const tools = within(editor).getByRole('tabpanel', { name: 'Draw' });
+      fireEvent.click(within(tools).getByRole('button', { name: 'Select' }));
+      expect(within(tools).getByText(/Click a stroke, or drag a box around several/)).toBeInTheDocument();
+      expect(within(tools).queryByRole('checkbox', { name: 'Fill the shape' })).not.toBeInTheDocument();
+      fireEvent.click(within(tools).getByRole('button', { name: 'Star' }));
+      expect(within(tools).getByRole('checkbox', { name: 'Fill the shape' })).not.toBeChecked();
+      fireEvent.click(within(tools).getByRole('radio', { name: 'Blue' }));
+      expect(within(tools).getByLabelText('Brush color')).toHaveValue('#2f6db5');
+
+      // Clearing can be undone.
+      fireEvent.click(within(tools).getByRole('button', { name: 'Clear drawing' }));
+      expect(within(tools).getByRole('button', { name: 'Clear drawing' })).toBeDisabled();
+      fireEvent.click(within(tools).getByRole('button', { name: 'Undo' }));
+      expect(within(tools).getByRole('button', { name: 'Clear drawing' })).toBeEnabled();
+      expect(within(editor).getByRole('button', { name: 'Save' })).toBeDisabled();
     });
 
     test('edits and deletes an existing note', async () => {

@@ -126,9 +126,23 @@ export function shapePoints(shape, [ax, ay], [bx, by], head = 0.04) {
     const back = Math.atan2(-dy, -dx);
     const wing = (turn) => [bx + Math.cos(back + turn) * size, by + (Math.sin(back + turn) * size) / PAGE_RATIO];
     pts = len ? [ax, ay, bx, by, ...wing(0.5), bx, by, ...wing(-0.5)] : [ax, ay, bx, by];
+  } else if (shape === 'triangle') {
+    pts = [(ax + bx) / 2, ay, bx, by, ax, by, (ax + bx) / 2, ay];
+  } else if (shape === 'star') {
+    // Five points, alternating outer and inner corners, filling the dragged box.
+    const [cx, cy, rx, ry] = [(ax + bx) / 2, (ay + by) / 2, Math.abs(bx - ax) / 2, Math.abs(by - ay) / 2];
+    pts = [];
+    for (let i = 0; i <= 10; i += 1) {
+      const t = -Math.PI / 2 + (i * Math.PI) / 5;
+      const r = i % 2 ? 0.4 : 1;
+      pts.push(cx + rx * r * Math.cos(t), cy + ry * r * Math.sin(t));
+    }
   } else pts = [ax, ay, bx, by];
   return pts.map((v) => round(clamp(v, -0.5, 1.5)));
 }
+
+/** Shapes with an inside, which can be filled. */
+export const CLOSED_SHAPES = ['rect', 'ellipse', 'triangle', 'star'];
 
 /** Item ids the server accepts (8–64 URL-safe characters). Unique within a page, not secret. */
 export const newItemId = () => `it_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;

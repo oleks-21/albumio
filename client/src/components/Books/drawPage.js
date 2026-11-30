@@ -1,4 +1,4 @@
-import { PAGE_RATIO, coverCrop, effectMetrics, fontStack } from './pageLayout';
+import { PAGE_RATIO, coverCrop, effectMetrics, fontStack, titleBox } from './pageLayout';
 import { wrapLines } from './shelfLayout';
 import { STROKE_TYPES } from '../common/strokeTypes';
 
@@ -205,6 +205,10 @@ export function drawStrokes(ctx, strokes, W, H) {
     // A single tap still leaves a dot.
     if (points.length === 2) ctx.lineTo(points[0] * W + 0.01, points[1] * H);
     for (let i = 2; i < points.length; i += 2) ctx.lineTo(points[i] * W, points[i + 1] * H);
+    if (stroke.fill && !eraser) {
+      ctx.fillStyle = stroke.color;
+      ctx.fill();
+    }
     ctx.stroke();
     ctx.restore();
   }
@@ -230,8 +234,42 @@ export function drawPageNumber(ctx, numbering, index, background, W, H) {
   ctx.restore();
 }
 
+/**
+ * A front cover W×H: its color, a darker hinge at the left, the title laid
+ * out like the 2D cover, and (with `layer`) its drawing above the title.
+ */
+export function drawCover(ctx, book, W, H, layer = null) {
+  ctx.fillStyle = book.coverColor;
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
+  ctx.fillRect(0, 0, W * 0.03, H);
+
+  const { title } = book;
+  const px = (title.size * W) / 1000;
+  const box = titleBox(title);
+  const boxWidth = box.w * W;
+  const left = box.cx * W - boxWidth / 2;
+  ctx.save();
+  ctx.font = fontFor(title, px);
+  ctx.fillStyle = title.color;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = title.align;
+  const lines = wrapLines(ctx, title.text, boxWidth);
+  const lineHeight = px * 1.1;
+  const x = { left, center: box.cx * W, right: left + boxWidth }[title.align];
+  const top = box.cy * H - ((lines.length - 1) * lineHeight) / 2;
+  lines.forEach((line, i) => fillStyledText(ctx, title, px, line, x, top + i * lineHeight));
+  ctx.restore();
+
+  const drawing = book.coverStrokes?.length && layer?.(W, H);
+  if (drawing) {
+    drawStrokes(drawing.ctx, book.coverStrokes, W, H);
+    ctx.drawImage(drawing.canvas, 0, 0);
+  }
+}
+
 /** A canvas for the drawing layer; tests pass their own. */
-const newLayer = (W, H) => {
+export const newLayer = (W, H) => {
   const c = document.createElement('canvas');
   c.width = Math.ceil(W);
   c.height = Math.ceil(H);

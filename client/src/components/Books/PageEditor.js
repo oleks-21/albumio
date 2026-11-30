@@ -22,6 +22,9 @@ import HorizontalRuleIcon from '@mui/icons-material/HorizontalRule';
 import CallMadeIcon from '@mui/icons-material/CallMade';
 import CropSquareIcon from '@mui/icons-material/CropSquare';
 import CircleOutlinedIcon from '@mui/icons-material/CircleOutlined';
+import ChangeHistoryIcon from '@mui/icons-material/ChangeHistory';
+import StarBorderIcon from '@mui/icons-material/StarBorder';
+import HighlightAltIcon from '@mui/icons-material/HighlightAlt';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tabs from '@mui/material/Tabs';
@@ -34,7 +37,9 @@ import KonvaPage from './KonvaPage';
 import TextStyleDialog from './TextStyleDialog';
 import PhotoPicker from './PhotoPicker';
 import ConfirmDialog from '../common/ConfirmDialog';
-import { MAX_ITEMS, MAX_STROKES, PAGE_RATIO, clampItem, duplicateItem, loadBookFonts, newItemId, placePhoto, restack } from './pageLayout';
+import { CLOSED_SHAPES, MAX_ITEMS, MAX_STROKES, PAGE_RATIO, clampItem, duplicateItem, loadBookFonts, newItemId, placePhoto, restack } from './pageLayout';
+import { drawCover } from './drawPage';
+import { moveStroke } from './strokeHit';
 
 const PAPERS = [
   { value: '#fbf6ee', name: 'Cream' },
@@ -60,12 +65,16 @@ const FRAMES = [
   { value: 'frame', name: 'Frame' },
 ];
 const TOOLS = [
+  { value: 'select', name: 'Select', Icon: HighlightAltIcon },
   { value: 'free', name: 'Brush', Icon: GestureIcon },
   { value: 'line', name: 'Line', Icon: HorizontalRuleIcon },
   { value: 'arrow', name: 'Arrow', Icon: CallMadeIcon },
   { value: 'rect', name: 'Rectangle', Icon: CropSquareIcon },
   { value: 'ellipse', name: 'Ellipse', Icon: CircleOutlinedIcon },
+  { value: 'triangle', name: 'Triangle', Icon: ChangeHistoryIcon },
+  { value: 'star', name: 'Star', Icon: StarBorderIcon },
 ];
+const UNDO_STEPS = 50;
 const NEW_NOTE = { text: '', font: 'Caveat', size: 48, color: '#3b2a20', bold: false, italic: false, align: 'left', effect: 'none', effectColor: '#000000' };
 const STYLE_KEYS = ['text', 'font', 'size', 'color', 'bold', 'italic', 'align', 'effect', 'effectColor'];
 const pick = (item) => Object.fromEntries(STYLE_KEYS.map((k) => [k, item[k]]));
@@ -85,15 +94,19 @@ const itemLabel = (item) => (item.type === 'photo' ? `Photo: ${item.photo}` : `N
  * Full-screen editor for one page (or the inside cover): add library photos
  * and notes, then move, scale and rotate them; draw and add shapes; style
  * the paper. `title` names it ("Edit page 3"); `numbering` (null for an
- * unnumbered side) and `index` place its page number. Nothing is saved
- * until Save; `onSave` may throw, and the editor stays open with the error.
+ * unnumbered side) and `index` place its page number. With `cover` (the
+ * book), it only draws, over the front cover. Nothing is saved until Save;
+ * `onSave` may throw, and the editor stays open with the error.
  */
-export default function PageEditor({ page, title, numbering, index = 0, images, photos, onSave, onClose }) {
+export default function PageEditor({ page, title, numbering, index = 0, images, photos, cover = null, onSave, onClose }) {
   const [items, setItems] = useState(page.items);
   const [background, setBackground] = useState(page.background);
   const [pattern, setPattern] = useState(page.pattern || 'none');
-  const [strokes, setStrokes] = useState(page.strokes || []);
-  const [drawMode, setDrawMode] = useState(false);
+  const [strokes, setStrokeList] = useState(page.strokes || []);
+  const [history, setHistory] = useState([]); // earlier stroke lists, for Undo
+  const [selectedStrokes, setSelectedStrokes] = useState([]);
+  const [fill, setFill] = useState(false);
+  const [drawMode, setDrawMode] = useState(Boolean(cover));
   const [brushColor, setBrushColor] = useState('#3b2a20');
   const [eraser, setEraser] = useState(false);
   const [brushSize, setBrushSize] = useState(6);
@@ -102,8 +115,8 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
   const [tool, setTool] = useState('free');
   const [guides, setGuides] = useState('off');
   const [snap, setSnap] = useState(true);
-  const [tab, setTab] = useState('page'); // side panel: 'page' | 'draw' | 'items'
-  const [selectedId, setSelectedId] = useState(null);
+  const [tab, setTab] = useState(cover ? 'draw' : 'page'); // side panel: 'page' | 'draw' | 'items'
+  const [selectedIds, setSelectedIds] = useState([]);
   const [textEdit, setTextEdit] = useState(null); // { id | null, anchor, value, at }
   const [pickerOpen, setPickerOpen] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -121,8 +134,35 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
       || JSON.stringify(strokes) !== JSON.stringify(page.strokes || []),
     [background, pattern, items, strokes, page],
   );
-  const selected = items.find((i) => i.id === selectedId) || null;
+  const selection = items.filter((i) => selectedIds.includes(i.id));
+  const selected = selection.length === 1 ? selection[0] : null;
   const full = items.length >= MAX_ITEMS;
+
+  // Every change to the drawing can be undone, a stroke, a move or a restyle alike.
+  const setStrokes = (next) => {
+    setHistory((h) => [...h.slice(1 - UNDO_STEPS), strokes]);
+    setStrokeList(next);
+  };
+  const undo = () => {
+    setStrokeList(history.at(-1));
+    setHistory((h) => h.slice(0, -1));
+    setSelectedStrokes([]);
+  };
+  // Brush changes also restyle the selected strokes.
+  const restyle = (changes) => {
+    if (tool !== 'select' || !selectedStrokes.length) return;
+    setStrokes(strokes.map((s, i) => (selectedStrokes.includes(i) ? { ...s, ...changes } : s)));
+  };
+  const brush = (set, key) => (v) => { set(v); restyle({ [key]: key === 'opacity' ? v / 100 : v }); };
+  const deleteStrokes = () => {
+    setStrokes(strokes.filter((_, i) => !selectedStrokes.includes(i)));
+    setSelectedStrokes([]);
+  };
+  const pickTool = (next) => {
+    setTool(next);
+    setSelectedStrokes([]);
+    if (next === 'select') setEraser(false);
+  };
 
   useEffect(() => {
     let live = true;
@@ -153,17 +193,18 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
   const showTab = (next) => {
     setTab(next);
     setDrawMode(next === 'draw');
-    if (next === 'draw') setSelectedId(null);
+    setSelectedStrokes([]);
+    if (next === 'draw') setSelectedIds([]);
   };
-  const select = (id) => {
-    setSelectedId(id);
-    if (id) setTab('items');
+  const select = (ids) => {
+    setSelectedIds(ids);
+    if (ids.length) setTab('items');
   };
 
   const change = (id, changes) => setItems((prev) => prev.map((i) => (i.id === id ? clampItem({ ...i, ...changes }) : i)));
-  const remove = (id) => {
-    setItems((prev) => prev.filter((i) => i.id !== id));
-    setSelectedId(null);
+  const remove = (ids) => {
+    setItems((prev) => prev.filter((i) => !ids.includes(i.id)));
+    setSelectedIds([]);
   };
 
   const addPhoto = async (photo) => {
@@ -171,13 +212,13 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
     const [w, h] = await naturalSize(photo.url);
     const item = { id: newItemId(), type: 'photo', photo: photo.name, ...placePhoto(w, h) };
     setItems((prev) => (prev.length >= MAX_ITEMS ? prev : [...prev, item]));
-    select(item.id);
+    select([item.id]);
   };
-  const duplicate = (item) => {
-    if (full) return;
-    const copy = duplicateItem(item);
-    setItems((prev) => [...prev, copy]);
-    select(copy.id);
+  const duplicate = (list) => {
+    if (items.length + list.length > MAX_ITEMS) return;
+    const copies = list.map(duplicateItem);
+    setItems((prev) => [...prev, ...copies]);
+    select(copies.map((c) => c.id));
   };
   // Center on the page by the item's unrotated box (x/y is its top-left corner).
   const center = (item) => {
@@ -197,7 +238,7 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
       const { x, y } = textEdit.at;
       const item = clampItem({ id: newItemId(), type: 'text', ...value, x, y, w: Math.max(0.2, Math.min(0.8, 1 - x)), rotation: 0 });
       setItems((prev) => [...prev, item]);
-      select(item.id);
+      select([item.id]);
     }
     setTextEdit(null);
   };
@@ -218,18 +259,35 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
 
   const onKeyDown = (e) => {
     // Key events from the popovers bubble here through React portals; leave them alone.
-    if (!selected || drawMode || textEdit || pickerOpen || confirmDiscard || e.target.closest('input, textarea')) return;
+    if (textEdit || pickerOpen || confirmDiscard || e.target.closest('input, textarea')) return;
     const step = e.shiftKey ? 0.05 : 0.01;
     const moves = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const erase = e.key === 'Delete' || e.key === 'Backspace';
+    if (drawMode) {
+      if (!selectedStrokes.length) return;
+      if (moves[e.key]) {
+        e.preventDefault();
+        const [dx, dy] = moves[e.key];
+        setStrokes(strokes.map((s, i) => (selectedStrokes.includes(i) ? moveStroke(s, dx, dy) : s)));
+      } else if (erase) {
+        e.preventDefault();
+        deleteStrokes();
+      }
+      return;
+    }
+    if (!selection.length) return;
     if (moves[e.key]) {
       e.preventDefault();
-      change(selected.id, { x: selected.x + moves[e.key][0], y: selected.y + moves[e.key][1] });
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+      selection.forEach((i) => change(i.id, { x: i.x + moves[e.key][0], y: i.y + moves[e.key][1] }));
+    } else if (erase) {
       e.preventDefault();
-      remove(selected.id);
+      remove(selectedIds);
     } else if (e.key === 'd' && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
-      duplicate(selected);
+      duplicate(selection);
+    } else if (e.key === 'a' && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      select(items.map((i) => i.id));
     }
   };
 
@@ -239,7 +297,8 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
       open
       onClose={(e, reason) => {
         // Escape first lets go of the selection, then asks to leave.
-        if (reason === 'escapeKeyDown' && selectedId) setSelectedId(null);
+        if (reason === 'escapeKeyDown' && selectedIds.length) setSelectedIds([]);
+        else if (reason === 'escapeKeyDown' && selectedStrokes.length) setSelectedStrokes([]);
         else requestClose();
       }}
       aria-labelledby="page-editor-title"
@@ -254,7 +313,7 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
           </Button>
         </div>
 
-        <div className="page-editor__tools" role="toolbar" aria-label="Page tools">
+        {!cover && <div className="page-editor__tools" role="toolbar" aria-label="Page tools">
           <Button startIcon={<AddPhotoAlternateOutlinedIcon />} onClick={() => setPickerOpen(true)} disabled={full}>Add photo</Button>
           <Button ref={addTextButton} startIcon={<TextFieldsIcon />} onClick={() => openNewNote(addTextButton.current)} disabled={full}>Add text</Button>
           <Button
@@ -265,32 +324,37 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
           >
             Draw
           </Button>
-          {selected && !drawMode && (
+          {selection.length > 0 && !drawMode && (
             <>
               <Divider orientation="vertical" flexItem />
-              <span className="page-editor__selection" role="group" aria-label="Selected item">
-                {selected.type === 'text' && (
+              <span className="page-editor__selection" role="group" aria-label={selected ? 'Selected item' : `${selection.length} selected items`}>
+                {selected?.type === 'text' && (
                   <Button startIcon={<EditOutlinedIcon />} onClick={(e) => openNoteEditor(selected.id, e.currentTarget)}>Edit text</Button>
                 )}
+                {!selected && <Typography variant="body2" sx={{ px: 1 }}>{selection.length} selected</Typography>}
                 <Tooltip title="Duplicate (Ctrl+D)">
-                  <span><IconButton aria-label="Duplicate" onClick={() => duplicate(selected)} disabled={full}><ContentCopyIcon /></IconButton></span>
+                  <span><IconButton aria-label="Duplicate" onClick={() => duplicate(selection)} disabled={items.length + selection.length > MAX_ITEMS}><ContentCopyIcon /></IconButton></span>
                 </Tooltip>
-                <Tooltip title="Center on the page">
-                  <IconButton aria-label="Center on the page" onClick={() => center(selected)}><FilterCenterFocusIcon /></IconButton>
-                </Tooltip>
-                <Tooltip title="Bring forward">
-                  <span><IconButton aria-label="Bring forward" onClick={() => setItems((p) => restack(p, selected.id, 1))} disabled={items.at(-1)?.id === selected.id}><FlipToFrontIcon /></IconButton></span>
-                </Tooltip>
-                <Tooltip title="Send back">
-                  <span><IconButton aria-label="Send back" onClick={() => setItems((p) => restack(p, selected.id, -1))} disabled={items[0]?.id === selected.id}><FlipToBackIcon /></IconButton></span>
-                </Tooltip>
+                {selected && (
+                  <>
+                    <Tooltip title="Center on the page">
+                      <IconButton aria-label="Center on the page" onClick={() => center(selected)}><FilterCenterFocusIcon /></IconButton>
+                    </Tooltip>
+                    <Tooltip title="Bring forward">
+                      <span><IconButton aria-label="Bring forward" onClick={() => setItems((p) => restack(p, selected.id, 1))} disabled={items.at(-1)?.id === selected.id}><FlipToFrontIcon /></IconButton></span>
+                    </Tooltip>
+                    <Tooltip title="Send back">
+                      <span><IconButton aria-label="Send back" onClick={() => setItems((p) => restack(p, selected.id, -1))} disabled={items[0]?.id === selected.id}><FlipToBackIcon /></IconButton></span>
+                    </Tooltip>
+                  </>
+                )}
                 <Tooltip title="Remove from page">
-                  <IconButton aria-label="Remove from page" color="error" onClick={() => remove(selected.id)}><DeleteOutlineIcon /></IconButton>
+                  <IconButton aria-label="Remove from page" color="error" onClick={() => remove(selectedIds)}><DeleteOutlineIcon /></IconButton>
                 </Tooltip>
               </span>
             </>
           )}
-        </div>
+        </div>}
 
         {error && <Alert severity="error" sx={{ mx: 2 }} onClose={() => setError('')}>{error}</Alert>}
         {full && <Alert severity="info" sx={{ mx: 2 }}>This page is full ({MAX_ITEMS} photos and notes).</Alert>}
@@ -307,10 +371,22 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
                   index={index}
                   editable
                   drawMode={drawMode}
-                  brush={{ type: eraser ? 'eraser' : strokeType, color: brushColor, size: brushSize, opacity: brushOpacity / 100, shape: tool === 'free' ? null : tool }}
+                  brush={{
+                    type: eraser ? 'eraser' : strokeType,
+                    color: brushColor,
+                    size: brushSize,
+                    opacity: brushOpacity / 100,
+                    shape: tool === 'free' || tool === 'select' ? null : tool,
+                    select: tool === 'select',
+                    fill: fill && !eraser && CLOSED_SHAPES.includes(tool),
+                  }}
                   snap={snap ? { lines: GUIDES[guides], grid: pattern === 'grid' } : null}
-                  onStroke={(stroke) => setStrokes((prev) => (prev.length >= MAX_STROKES ? prev : [...prev, stroke]))}
-                  selectedId={selectedId}
+                  onStroke={(stroke) => strokes.length < MAX_STROKES && setStrokes([...strokes, stroke])}
+                  selectedStrokes={selectedStrokes}
+                  onSelectStrokes={setSelectedStrokes}
+                  onMoveStrokes={(ids, dx, dy) => setStrokes(strokes.map((s, i) => (ids.includes(i) ? moveStroke(s, dx, dy) : s)))}
+                  paper={cover ? (ctx, W, H) => drawCover(ctx, cover, W, H) : undefined}
+                  selectedIds={selectedIds}
                   onSelect={select}
                   onChange={change}
                   onEditText={(id) => openNoteEditor(id)}
@@ -323,10 +399,11 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
             )}
           </div>
           <aside className="page-editor__panel" aria-label="Page settings">
+            {/* The cover editor only draws, so it has just the Draw tab. */}
             <Tabs value={tab} onChange={(e, v) => showTab(v)} variant="fullWidth" aria-label="Settings">
-              <Tab value="page" label="Page" id="tab-page" aria-controls="panel-page" />
+              {!cover && <Tab value="page" label="Page" id="tab-page" aria-controls="panel-page" />}
               <Tab value="draw" label="Draw" id="tab-draw" aria-controls="panel-draw" />
-              <Tab value="items" label={`Layers (${items.length})`} id="tab-items" aria-controls="panel-items" />
+              {!cover && <Tab value="items" label={`Layers (${items.length})`} id="tab-items" aria-controls="panel-items" />}
             </Tabs>
 
             {tab === 'page' && (
@@ -379,27 +456,45 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
               <div className="page-editor__section" role="tabpanel" id="panel-draw" aria-labelledby="tab-draw">
                 <div>
                   <Typography id="tool-label" component="span" sx={toolLabelSx}>Tool</Typography>
-                  <ToggleButtonGroup size="small" exclusive value={tool} onChange={(e, v) => v && setTool(v)} aria-labelledby="tool-label" sx={wrapGroupSx(96)}>
+                  <ToggleButtonGroup size="small" exclusive value={tool} onChange={(e, v) => v && pickTool(v)} aria-labelledby="tool-label" sx={wrapGroupSx(96)}>
                     {TOOLS.map(({ value, name, Icon }) => <ToggleButton key={value} value={value}><Icon fontSize="small" />{name}</ToggleButton>)}
                   </ToggleButtonGroup>
                 </div>
+                {tool === 'select' && (
+                  <div className="page-editor__picked" role="status">
+                    <Typography variant="body2" color="text.secondary">
+                      {selectedStrokes.length
+                        ? `${selectedStrokes.length} ${selectedStrokes.length === 1 ? 'stroke' : 'strokes'} selected. Drag to move; the brush settings below restyle them.`
+                        : 'Click a stroke, or drag a box around several. Shift-click adds more.'}
+                    </Typography>
+                    {selectedStrokes.length > 0 && <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={deleteStrokes}>Delete selected</Button>}
+                  </div>
+                )}
+                {CLOSED_SHAPES.includes(tool) && (
+                  <FormControlLabel
+                    control={<Switch checked={fill} onChange={(e) => setFill(e.target.checked)} disabled={eraser} />}
+                    label="Fill the shape"
+                    sx={{ m: 0, justifyContent: 'space-between' }}
+                    labelPlacement="start"
+                  />
+                )}
                 <BrushControls
                   color={brushColor}
-                  onColor={setBrushColor}
+                  onColor={brush(setBrushColor, 'color')}
                   eraser={eraser}
-                  onEraser={setEraser}
+                  onEraser={(on) => { setEraser(on); if (on && tool === 'select') pickTool('free'); }}
                   size={brushSize}
-                  onSize={setBrushSize}
+                  onSize={brush(setBrushSize, 'size')}
                   sizeRange={[1, 60]}
                   sizeLabel={(n) => `${n}`}
                   opacity={brushOpacity}
-                  onOpacity={setBrushOpacity}
+                  onOpacity={brush(setBrushOpacity, 'opacity')}
                   strokeType={strokeType}
-                  onStrokeType={setStrokeType}
+                  onStrokeType={brush(setStrokeType, 'type')}
                 />
                 <div className="page-editor__draw-actions">
-                  <Button startIcon={<UndoIcon />} onClick={() => setStrokes((prev) => prev.slice(0, -1))} disabled={!strokes.length}>Undo stroke</Button>
-                  <Button color="error" onClick={() => setStrokes([])} disabled={!strokes.length}>Clear drawing</Button>
+                  <Button startIcon={<UndoIcon />} onClick={undo} disabled={!history.length}>Undo</Button>
+                  <Button color="error" onClick={() => { setStrokes([]); setSelectedStrokes([]); }} disabled={!strokes.length}>Clear drawing</Button>
                 </div>
                 {strokes.length >= MAX_STROKES && <Alert severity="info">This page has the most strokes it can hold ({MAX_STROKES}).</Alert>}
               </div>
@@ -432,8 +527,9 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
                         <button
                           type="button"
                           className="page-editor__item"
-                          aria-pressed={item.id === selectedId}
-                          onClick={() => select(item.id === selectedId ? null : item.id)}
+                          aria-pressed={selectedIds.includes(item.id)}
+                          // Shift or Ctrl/Cmd adds to the selection, as on the page.
+                          onClick={(e) => select(e.shiftKey || e.metaKey || e.ctrlKey ? (selectedIds.includes(item.id) ? selectedIds.filter((i) => i !== item.id) : [...selectedIds, item.id]) : selectedIds.length === 1 && selectedIds[0] === item.id ? [] : [item.id])}
                           onDoubleClick={(e) => openNoteEditor(item.id, e.currentTarget)}
                         >
                           {itemLabel(item)}
@@ -443,7 +539,7 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
                   </ul>
                 )}
                 <Typography variant="caption" color="text.secondary">
-                  Drag to move. Use the handles to resize and rotate. Arrow keys nudge the selected item; Delete removes it.
+                  Drag to move. Use the handles to resize and rotate. Drag a box on the paper, or Shift-click, to select several. Arrow keys nudge the selection; Delete removes it.
                 </Typography>
               </div>
             )}
@@ -460,7 +556,7 @@ export default function PageEditor({ page, title, numbering, index = 0, images, 
         sizeRange={[12, 160]}
         onDone={finishNote}
         onClose={() => setTextEdit(null)}
-        onDelete={textEdit?.id ? () => { remove(textEdit.id); setTextEdit(null); } : undefined}
+        onDelete={textEdit?.id ? () => { remove([textEdit.id]); setTextEdit(null); } : undefined}
       />
       <PhotoPicker open={pickerOpen} images={images} onPick={addPhoto} onClose={() => setPickerOpen(false)} />
       <ConfirmDialog

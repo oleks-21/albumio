@@ -74,6 +74,18 @@ export function GuidesToggle({ value, onChange, sx }) {
   );
 }
 
+// Quick brush colors; the color well still picks any other.
+const BRUSH_COLORS = [
+  { value: '#1f1d16', name: 'Ink' },
+  { value: '#ffffff', name: 'White' },
+  { value: '#a65a28', name: 'Rust' },
+  { value: '#c0392b', name: 'Red' },
+  { value: '#e0a526', name: 'Yellow' },
+  { value: '#5d8a4a', name: 'Green' },
+  { value: '#2f6db5', name: 'Blue' },
+  { value: '#8e44ad', name: 'Purple' },
+];
+
 /** Brush color, eraser, size, opacity and stroke type. */
 export function BrushControls({
   color, onColor, eraser, onEraser, size, onSize, sizeRange = [1, 60], sizeLabel = (n) => `${n}px`,
@@ -86,6 +98,21 @@ export function BrushControls({
           <Typography component="label" htmlFor="brushColor" sx={toolLabelSx}>Brush color</Typography>
           <input type="color" id="brushColor" value={color} onChange={(e) => onColor(e.target.value)} className="brush-color" disabled={eraser} />
         </Box>
+        <div className="brush-swatches" role="radiogroup" aria-label="Quick brush colors">
+          {BRUSH_COLORS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              role="radio"
+              aria-checked={color === c.value}
+              aria-label={c.name}
+              className="brush-swatch"
+              style={{ backgroundColor: c.value }}
+              disabled={eraser}
+              onClick={() => onColor(c.value)}
+            />
+          ))}
+        </div>
         <ToggleButton
           value="eraser"
           selected={eraser}
