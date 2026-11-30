@@ -26,13 +26,12 @@ const EFFECTS = [
 ];
 
 /**
- * A thin halo for the text box only (never saved), so dark text stays
+ * A faint soft glow for the text box only (never saved), so dark text stays
  * readable on the dark theme's popup and light text on the light one.
  */
 function contrastHalo(color, dark) {
   if (dark === isLight(color)) return null;
-  const c = dark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(0, 0, 0, 0.85)';
-  return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => `${x}px ${y}px 0 ${c}`).join(', ');
+  return `0 0 2px ${dark ? 'rgba(255, 255, 255, 0.6)' : 'rgba(0, 0, 0, 0.5)'}`;
 }
 
 const TEXT_COLORS = [
