@@ -212,6 +212,25 @@ describe('signed-in host', () => {
     expect(await screen.findByText('Make your first photo book')).toBeInTheDocument();
   });
 
+  test('draws on the front cover', async () => {
+    const scribble = { type: 'round', color: '#000000', size: 6, opacity: 1, points: [0.1, 0.1, 0.2, 0.2] };
+    let book = makeBook({ coverStrokes: [scribble] });
+    const calls = mockApi({
+      'GET /api/books/book1234': () => json({ book }),
+      'PATCH /api/books/book1234': (body) => { book = { ...book, ...body, version: book.version + 1 }; return json({ book }); },
+    });
+    renderAt('/shelf/book1234');
+    fireEvent.click(await screen.findByRole('button', { name: 'Draw on cover' }));
+    const editor = await screen.findByRole('dialog', { name: 'Draw on the cover' });
+    // Only drawing: no photos, notes or paper on the cover.
+    expect(within(editor).getAllByRole('tab').map((t) => t.textContent)).toEqual(['Draw']);
+    expect(within(editor).queryByRole('button', { name: 'Add photo' })).not.toBeInTheDocument();
+    fireEvent.click(within(editor).getByRole('button', { name: 'Clear drawing' }));
+    fireEvent.click(within(editor).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Draw on the cover' })).not.toBeInTheDocument());
+    expect(calls.find((c) => c.method === 'PATCH').body).toEqual({ version: 1, coverStrokes: [] });
+  });
+
   describe('page editor', () => {
     let book;
     let calls;

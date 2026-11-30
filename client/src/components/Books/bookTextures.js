@@ -1,7 +1,6 @@
 import { CanvasTexture, SRGBColorSpace, RepeatWrapping } from 'three';
-import { fontStack, titleBox } from './pageLayout';
-import { fillStyledText } from './drawPage';
-import { wrapLines } from './shelfLayout';
+import { fontStack } from './pageLayout';
+import { drawCover, fillStyledText, newLayer } from './drawPage';
 
 const fontFor = (t, px) => `${t.italic ? 'italic ' : ''}${t.bold ? 700 : 400} ${px}px ${fontStack(t.font)}`;
 
@@ -19,33 +18,11 @@ function canvas(width, height) {
   return [c, c.getContext('2d')];
 }
 
-/**
- * Front cover: the cover color, a darker hinge at the left, and the title
- * laid out like the 2D cover (12% padding, size in points on a 1000-unit
- * width, vertically centered).
- */
+/** Front cover with its title and drawing, drawn like every other cover (drawPage's drawCover). */
 export function coverTexture(book, width = 512) {
   const height = Math.round(width * 1.414);
   const [c, ctx] = canvas(width, height);
-  ctx.fillStyle = book.coverColor;
-  ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.18)';
-  ctx.fillRect(0, 0, width * 0.03, height);
-
-  const { title } = book;
-  const px = (title.size * width) / 1000;
-  const box = titleBox(title);
-  const boxWidth = box.w * width;
-  const left = box.cx * width - boxWidth / 2;
-  ctx.font = fontFor(title, px);
-  ctx.fillStyle = title.color;
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = title.align;
-  const lines = wrapLines(ctx, title.text, boxWidth);
-  const lineHeight = px * 1.1;
-  const x = { left, center: box.cx * width, right: left + boxWidth }[title.align];
-  const top = box.cy * height - ((lines.length - 1) * lineHeight) / 2;
-  lines.forEach((line, i) => fillStyledText(ctx, title, px, line, x, top + i * lineHeight));
+  drawCover(ctx, book, width, height, newLayer);
   return texture(c);
 }
 

@@ -12,6 +12,7 @@ import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import AddIcon from '@mui/icons-material/Add';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import BrushOutlinedIcon from '@mui/icons-material/BrushOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import ZoomInIcon from '@mui/icons-material/ZoomIn';
 import ZoomOutIcon from '@mui/icons-material/ZoomOut';
@@ -208,7 +209,22 @@ export default function BookView({ bookId, onOpenAuth }) {
   // Edit (and delete) buttons for what's in view.
   const sideActions = (s) => {
     if (s === 'cover') {
-      return <Button key="cover" variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => setDialog('cover')}>Edit cover</Button>;
+      return (
+        <span key="cover" className="book-reader__side">
+          <Button variant="contained" startIcon={<EditOutlinedIcon />} onClick={() => setDialog('cover')}>Edit cover</Button>
+          <Button
+            startIcon={<BrushOutlinedIcon />}
+            disabled={pending}
+            onClick={() => {
+              // The cover's drawing edits like a page's, over the cover itself.
+              setEditing({ cover: true, page: { id: 'cover', background: book.coverColor, pattern: 'none', items: [], strokes: book.coverStrokes || [] }, title: 'Draw on the cover', index: null });
+              setDialog('editPage');
+            }}
+          >
+            Draw on cover
+          </Button>
+        </span>
+      );
     }
     if (s === 'inside') {
       return (
@@ -327,7 +343,8 @@ export default function BookView({ bookId, onOpenAuth }) {
             index={editing.index ?? 0}
             images={images}
             photos={photos}
-            onSave={(content) => savePage(editing.page.id, content)}
+            cover={editing.cover ? book : null}
+            onSave={(content) => (editing.cover ? update({ coverStrokes: content.strokes }) : savePage(editing.page.id, content))}
             onClose={() => { setDialog(null); setEditing(null); }}
           />
         </Suspense>

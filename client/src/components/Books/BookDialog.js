@@ -159,7 +159,7 @@ export default function BookDialog({ open, book, onClose, onSave }) {
               onPointerCancel={() => { dragging.current = false; }}
               onKeyDown={nudgeTitle}
             >
-              <BookCover book={{ title: { ...title, text: title.text.trim() || 'Your title' }, coverColor }} className="book-cover--preview" />
+              <BookCover book={{ title: { ...title, text: title.text.trim() || 'Your title' }, coverColor, coverStrokes: book?.coverStrokes }} className="book-cover--preview" />
             </div>
             <Stack direction="row" justifyContent="center" alignItems="center" spacing={1} sx={{ mt: 1 }}>
               <Typography variant="caption" color="text.secondary">Drag the title to place it.</Typography>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { visuallyHidden } from '@mui/utils';
 import { thumbUrl } from '../Album/PhotoCard';
 import { PAGE_RATIO, effectMetrics, fontStack, loadBookFonts, titleBox } from './pageLayout';
-import { drawPage, loadImage } from './drawPage';
+import { drawPage, drawStrokes, loadImage } from './drawPage';
 
 /** CSS for a stored text style. Sizes are points on a 1000-unit-wide page, so they scale with the container. */
 export const textStyle = (t) => ({
@@ -30,11 +30,25 @@ export function titlePlacement(title) {
   return { left: `${(box.cx - box.w / 2) * 100}%`, top: `${box.cy * 100}%`, width: `${box.w * 100}%` };
 }
 
-/** A book's front cover: its color with the styled title. */
+/** The cover's drawing on a fixed-size canvas that the cover scales; erasers only cut its own strokes. */
+function CoverDrawing({ strokes }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const ctx = ref.current?.getContext?.('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, COVER_PX, COVER_PX * PAGE_RATIO);
+    drawStrokes(ctx, strokes, COVER_PX, COVER_PX * PAGE_RATIO);
+  }, [strokes]);
+  return <canvas ref={ref} className="book-cover__drawing" width={COVER_PX} height={Math.round(COVER_PX * PAGE_RATIO)} aria-hidden="true" />;
+}
+const COVER_PX = 400;
+
+/** A book's front cover: its color with the styled title and its drawing. */
 export function BookCover({ book, className = '' }) {
   return (
     <span className={`book-cover ${className}`} style={{ backgroundColor: book.coverColor }}>
       <span className="book-cover__title" style={{ ...textStyle(book.title), ...titlePlacement(book.title) }}>{book.title.text}</span>
+      {book.coverStrokes?.length > 0 && <CoverDrawing strokes={book.coverStrokes} />}
     </span>
   );
 }
