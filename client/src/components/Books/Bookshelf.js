@@ -26,6 +26,7 @@ import { hasWebGL, prefersReducedMotion } from './webgl';
 import SceneBoundary from './SceneBoundary';
 import { useResolvedScheme } from '../common/ColorModeToggle';
 import { SHELF_SORTS, bookDates, moveTo, shelfView } from './shelfOrder';
+import { SHELF_STYLES } from './shelfLayout';
 import './Books.css';
 
 // three.js loads only for browsers that can draw the 3D shelf.
@@ -33,6 +34,7 @@ const ShelfScene = lazy(() => import('./ShelfScene'));
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const SORT_KEY = 'albumio.shelfSort';
+const STYLE_KEY = 'albumio.shelfStyle';
 
 /** Arrow buttons that move a book one place along the shelf: the keyboard way to rearrange. */
 function MoveButtons({ book, ids, onMove }) {
@@ -93,6 +95,11 @@ function Shelf({ onOpenAuth }) {
     setSort(value);
     localStorage.setItem(SORT_KEY, value);
   };
+  const [finish, setFinish] = useState(() => localStorage.getItem(STYLE_KEY) || 'walnut');
+  const chooseFinish = (value) => {
+    setFinish(value);
+    localStorage.setItem(STYLE_KEY, value);
+  };
   const [createOpen, setCreateOpen] = useState(false);
   const [webgl, setWebgl] = useState(hasWebGL);
   const { resolved } = useResolvedScheme();
@@ -135,7 +142,7 @@ function Shelf({ onOpenAuth }) {
       <>
         <SceneBoundary onFail={fallBack}>
           <Suspense fallback={<div className="shelf-scene is-placeholder" aria-hidden="true" />}>
-            <ShelfScene books={visible} onOpen={openBook} onPick={prefetchBook} onReorder={canReorder ? rearrange : undefined} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} onFail={fallBack} />
+            <ShelfScene books={visible} onOpen={openBook} onPick={prefetchBook} onReorder={canReorder ? rearrange : undefined} reducedMotion={prefersReducedMotion()} dark={resolved === 'dark'} finish={finish} onFail={fallBack} />
           </Suspense>
         </SceneBoundary>
         {/* The scene is visual only; these links are the same books for keyboard and screen readers. */}
@@ -221,6 +228,17 @@ function Shelf({ onOpenAuth }) {
           <Select size="small" value={sort} onChange={(e) => chooseSort(e.target.value)} inputProps={{ 'aria-label': 'Sort books' }} sx={{ height: 40, minWidth: 170 }}>
             {SHELF_SORTS.map((o) => <MenuItem key={o.value} value={o.value}>{o.label}</MenuItem>)}
           </Select>
+          {/* Only the 3D shelf has a bookcase to restyle. */}
+          {webgl && (
+            <Select size="small" value={SHELF_STYLES.some((o) => o.value === finish) ? finish : 'walnut'} onChange={(e) => chooseFinish(e.target.value)} inputProps={{ 'aria-label': 'Shelf style' }} sx={{ height: 40, minWidth: 150 }}>
+              {SHELF_STYLES.map((o) => (
+                <MenuItem key={o.value} value={o.value}>
+                  <span className="shelf-finish" style={{ backgroundColor: o.color }} aria-hidden="true" />
+                  {o.label}
+                </MenuItem>
+              ))}
+            </Select>
+          )}
           <Typography variant="body2" color="text.secondary" className="shelf-tools__hint">
             {canReorder && (webgl ? 'Drag a book to move it (on touch screens, hold it first).' : 'Drag a book to move it.')}
             {!canReorder && ids.length > 1 && (query.trim() ? 'Clear the search to rearrange books.' : 'Choose “Your order” to rearrange books.')}

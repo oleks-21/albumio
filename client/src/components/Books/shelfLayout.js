@@ -85,3 +85,17 @@ export function wrapLines(ctx, text, maxWidth) {
   }
   return lines;
 }
+
+/**
+ * Bookcase finishes: a base color, how strong the grain is, and how glossy.
+ * The host's choice is kept on this device.
+ */
+export const SHELF_STYLES = [
+  { value: 'walnut', label: 'Walnut', color: '#7a5134', grain: 1, roughness: 0.8 },
+  { value: 'oak', label: 'Oak', color: '#b07a48', grain: 0.9, roughness: 0.8 },
+  { value: 'birch', label: 'Birch', color: '#d8bf98', grain: 0.6, roughness: 0.75 },
+  { value: 'ebony', label: 'Ebony', color: '#2e2420', grain: 0.7, roughness: 0.55 },
+  { value: 'white', label: 'Painted white', color: '#ece6dc', grain: 0.15, roughness: 0.6 },
+  { value: 'sage', label: 'Painted sage', color: '#8b9a7c', grain: 0.15, roughness: 0.6 },
+];
+export const shelfStyle = (value) => SHELF_STYLES.find((s) => s.value === value) || SHELF_STYLES[0];

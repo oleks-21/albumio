@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { MathUtils, Plane, Raycaster, Vector2, Vector3 } from 'three';
 import { coverTexture, spineTexture, woodTexture, pageEdgeTexture } from './bookTextures';
-import { BOOK_DEPTH, BOOK_HEIGHT, PLANK, ROW_HEIGHT, SHELF_DEPTH, SIDE, dropIndex, shelfLayout } from './shelfLayout';
+import { BOOK_DEPTH, BOOK_HEIGHT, PLANK, ROW_HEIGHT, SHELF_DEPTH, SIDE, dropIndex, shelfLayout, shelfStyle } from './shelfLayout';
 import { loadBookFonts } from './pageLayout';
 import { moveTo } from './shelfOrder';
 import { watchContextLoss } from './SceneBoundary';
@@ -35,15 +35,15 @@ const HOLD_MS = 350;
 const LIFT = 0.15;
 
 /** The bookcase: sides, back, top and a plank under each row, in drawn wood. */
-function Bookcase({ width, rows }) {
-  const wood = useMemo(() => woodTexture(), []);
+function Bookcase({ width, rows, finish }) {
+  const wood = useMemo(() => woodTexture(finish), [finish]);
   useEffect(() => () => wood.dispose(), [wood]);
   const height = rows * ROW_HEIGHT + PLANK;
   const outer = width + SIDE * 2;
   const board = (key, size, position) => (
     <mesh key={key} position={position}>
       <boxGeometry args={size} />
-      <meshStandardMaterial map={wood} roughness={0.8} />
+      <meshStandardMaterial map={wood} roughness={finish.roughness} />
     </mesh>
   );
   return (
@@ -143,7 +143,7 @@ function CameraRig({ width, height, focus }) {
  * with reduced motion). With `onReorder`, books can be dragged to a new
  * place (held first on touch); it gets every id in the new order.
  */
-export default function ShelfScene({ books, onOpen, onPick, onReorder, reducedMotion = false, dark = false, onFail }) {
+export default function ShelfScene({ books, onOpen, onPick, onReorder, reducedMotion = false, dark = false, finish = 'walnut', onFail }) {
   const [openingId, setOpeningId] = useState(null);
   const [fontsReady, setFontsReady] = useState(false);
   const [narrow, setNarrow] = useState(false);
@@ -291,7 +291,7 @@ export default function ShelfScene({ books, onOpen, onPick, onReorder, reducedMo
         <CameraOut to={camera} />
         <Lights dark={dark} sky={0.9} keyPosition={[1.5, 3, 4]} />
         <CameraRig width={width} height={height} focus={reducedMotion ? null : focus} />
-        <Bookcase width={width} rows={rows} />
+        <Bookcase width={width} rows={rows} finish={shelfStyle(finish)} />
         {/* Books wait for the fonts so their titles are drawn in the right face. */}
         {fontsReady && books.map((book) => {
           const slot = slots.find((s) => s.id === book.id);

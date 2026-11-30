@@ -59,18 +59,21 @@ export function spineTexture(book, thickness, height) {
   return texture(c);
 }
 
-/** Wood grain drawn in code: warm stripes with a little noise. No downloaded asset. */
-export function woodTexture() {
+/**
+ * Wood grain drawn in code: stripes with a little noise over the finish's
+ * color (shelfLayout's SHELF_STYLES). No downloaded asset.
+ */
+export function woodTexture({ color = '#7a5134', grain = 1 } = {}) {
   const [c, ctx] = canvas(512, 128);
-  ctx.fillStyle = '#7a5134';
+  ctx.fillStyle = color;
   ctx.fillRect(0, 0, 512, 128);
   for (let y = 0; y < 128; y += 2) {
     const wave = Math.sin(y * 0.21) * 0.5 + Math.sin(y * 0.047) * 0.5;
-    ctx.fillStyle = `rgba(${wave > 0 ? '255, 220, 180' : '40, 20, 8'}, ${Math.abs(wave) * 0.12 + Math.random() * 0.04})`;
+    ctx.fillStyle = `rgba(${wave > 0 ? '255, 220, 180' : '40, 20, 8'}, ${(Math.abs(wave) * 0.12 + Math.random() * 0.04) * grain})`;
     ctx.fillRect(0, y, 512, 2);
   }
   for (let i = 0; i < 40; i += 1) {
-    ctx.fillStyle = `rgba(40, 20, 8, ${0.05 + Math.random() * 0.08})`;
+    ctx.fillStyle = `rgba(40, 20, 8, ${(0.05 + Math.random() * 0.08) * grain})`;
     ctx.fillRect(Math.random() * 512, Math.random() * 128, 40 + Math.random() * 160, 1);
   }
   const tex = texture(c);
