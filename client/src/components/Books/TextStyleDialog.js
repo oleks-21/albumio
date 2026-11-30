@@ -28,13 +28,13 @@ const EFFECTS = [
 /**
  * A hairline outline for the text box only (never saved), so dark text stays
  * readable on the dark theme's popup and light text on the light one: solid
- * black or white, unblurred, 0.6px out in eight directions.
+ * black or white, unblurred, 0.35px out in eight directions.
  */
 const HAIRLINE = [[1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
 function contrastHalo(color, dark) {
   if (dark === isLight(color)) return null;
   const c = dark ? '#ffffff' : '#000000';
-  return HAIRLINE.map(([x, y]) => `${(x * 0.6).toFixed(2)}px ${(y * 0.6).toFixed(2)}px 0 ${c}`).join(', ');
+  return HAIRLINE.map(([x, y]) => `${(x * 0.35).toFixed(2)}px ${(y * 0.35).toFixed(2)}px 0 ${c}`).join(', ');
 }
 
 const TEXT_COLORS = [
