@@ -31,6 +31,12 @@ export const bookApi = {
   deletePage: (id, pageId, { version }) =>
     hostJson(page(id, pageId), { method: 'DELETE', json: { version }, fallback: 'Could not delete the page.' })
       .then((b) => b.book),
+
+  // The book map: placed books (yours and everyone's public ones), opening one, and likes.
+  mapList: () => hostJson('/api/map', { fallback: 'We couldn’t load the map.' }).then((b) => b.books),
+  mapGet: (id) => hostJson(`/api/map/books/${encodeURIComponent(id)}`, { fallback: 'We couldn’t load this book.' }),
+  like: (id, liked) =>
+    hostJson(`/api/map/books/${encodeURIComponent(id)}/like`, { method: 'PUT', json: { liked }, fallback: 'Could not save your like.' }),
 };
 
 // Fonts the server accepts; the client loads them before drawing text.
