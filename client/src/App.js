@@ -23,6 +23,7 @@ const EventAlbums = lazy(() => import('./components/Events/EventAlbums'));
 const EventAlbum = lazy(() => import('./components/Events/EventAlbum'));
 const GuestJoin = lazy(() => import('./components/Events/GuestJoin'));
 const Bookshelf = lazy(() => import('./components/Books/Bookshelf'));
+const BookMap = lazy(() => import('./components/Map/BookMap'));
 const NotFound = lazy(() => import('./components/NotFound/NotFound'));
 const Screen = lazy(() => import('./components/Cast/Screen'));
 
@@ -89,6 +90,14 @@ export default function App() {
                 element={
                   <ProtectedRoute>
                     <Bookshelf onOpenAuth={openAuth} />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/map/:bookId?"
+                element={
+                  <ProtectedRoute>
+                    <BookMap onOpenAuth={openAuth} />
                   </ProtectedRoute>
                 }
               />

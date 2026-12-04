@@ -32,6 +32,7 @@ import ColorModeToggle from '../common/ColorModeToggle';
 const LIBRARY_PATH = '/album_display';
 const EVENTS_PATH = '/events';
 const SHELF_PATH = '/shelf';
+const MAP_PATH = '/map';
 
 // The current page wears the chartreuse "highlighter" pill.
 const navLinkSx = (active) => ({
@@ -91,8 +92,9 @@ export default function TopBar({ onOpenAuth }) {
   const onLibrary = location.pathname === LIBRARY_PATH;
   const onEvents = location.pathname.startsWith(EVENTS_PATH);
   const onShelf = location.pathname.startsWith(SHELF_PATH);
+  const onMap = location.pathname.startsWith(MAP_PATH);
   // Workspace pages use the full window width; marketing pages are centered.
-  const wide = onLibrary || onEvents || onShelf || location.pathname === '/edit';
+  const wide = onLibrary || onEvents || onShelf || onMap || location.pathname === '/edit';
   // Guests arriving from an invitation see no account or library navigation.
   const guestChrome = !isLoggedIn && (location.pathname === '/join' || onEvents);
 
@@ -115,14 +117,14 @@ export default function TopBar({ onOpenAuth }) {
         { label: 'Home', to: '/' },
         { label: 'My library', to: LIBRARY_PATH },
         ...(eventAlbums ? [{ label: 'Event albums', to: EVENTS_PATH }] : []),
-        ...(books ? [{ label: 'Photo books', to: SHELF_PATH }] : []),
+        ...(books ? [{ label: 'Photo books', to: SHELF_PATH }, { label: 'Book map', to: MAP_PATH }] : []),
         { label: 'About', to: '/about' },
       ]
     : [
         { label: 'How it works', to: { pathname: '/', hash: '#how-it-works' } },
         { label: 'About', to: '/about' },
       ];
-  const isActive = (to) => typeof to === 'string' && (location.pathname === to || (to === EVENTS_PATH && onEvents) || (to === SHELF_PATH && onShelf));
+  const isActive = (to) => typeof to === 'string' && (location.pathname === to || (to === EVENTS_PATH && onEvents) || (to === SHELF_PATH && onShelf) || (to === MAP_PATH && onMap));
 
   return (
     <>
