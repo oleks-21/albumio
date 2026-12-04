@@ -1,0 +1,177 @@
+.book-map-page {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 900px) {
+  .book-map-page { grid-template-columns: 300px 1fr; align-items: start; }
+}
+
+.book-map-side { display: flex; flex-direction: column; gap: 6px; }
+
+.book-map-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.book-map-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px 8px 10px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+}
+.book-map-list__swatch { width: 18px; height: 26px; border-radius: 2px 4px 4px 2px; flex-shrink: 0; box-shadow: inset 3px 0 0 rgba(0, 0, 0, 0.18); }
+.book-map-list__text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.book-map-list__title {
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-text);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.book-map-list__title { cursor: pointer; text-decoration: underline; text-decoration-color: var(--color-border); text-underline-offset: 3px; }
+
+.book-map-frame { position: relative; }
+.book-map {
+  height: min(74vh, 780px);
+  min-height: 420px;
+  border-radius: 20px;
+  border: 1px solid var(--color-border);
+  overflow: hidden;
+  background: var(--color-sand);
+  font-family: inherit;
+}
+.book-map.is-placing { cursor: crosshair; }
+/* Old-paper feel: warm, faded tiles under a soft vignette. */
+.book-map .leaflet-tile-pane { filter: sepia(0.55) saturate(0.7) hue-rotate(-12deg) contrast(0.92) brightness(1.03); }
+[data-theme='dark'] .book-map .leaflet-tile-pane { filter: invert(0.92) hue-rotate(180deg) sepia(0.6) saturate(0.55) brightness(0.82) contrast(0.92); }
+.book-map::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 450;
+  pointer-events: none;
+  box-shadow: inset 0 0 90px rgba(var(--shadow-rgb), 0.28);
+}
+.book-map .leaflet-control-zoom a,
+.book-map .leaflet-control-attribution {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border-color: var(--color-border);
+}
+.book-map .leaflet-control-attribution a { color: var(--color-accent); }
+.book-map .leaflet-marker-icon:focus-visible { outline: none; }
+.book-map .leaflet-marker-icon:focus-visible > div { outline: 3px solid var(--color-accent); outline-offset: 3px; }
+
+.book-map-spinner { position: absolute; inset: 0; margin: auto; z-index: 500; }
+
+/* A tiny standing book with a ribbon tag. */
+.map-book {
+  width: 46px;
+  height: 60px;
+  border-radius: 3px 6px 6px 3px;
+  box-shadow: inset 5px 0 0 rgba(0, 0, 0, 0.2), 0 4px 10px rgba(var(--shadow-rgb), 0.35);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 3px 3px 7px;
+  font-family: 'Fraunces', Georgia, serif;
+  transition: transform 0.15s ease;
+}
+.map-book:hover { transform: translateY(-3px) rotate(-2deg); }
+.map-book.is-mine { outline: 2px dashed var(--color-accent); outline-offset: 2px; }
+.map-book__title {
+  font-size: 9px;
+  line-height: 1.1;
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+.map-book__tag {
+  font: 600 9px/1 'Inter', sans-serif;
+  background: rgba(251, 246, 238, 0.92);
+  color: #3b2a20;
+  padding: 2px 4px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+/* A city's books when zoomed out. Only the pill takes clicks, so neighbors' boxes never cover it. */
+.leaflet-marker-icon.map-city-wrap { display: flex; align-items: center; justify-content: center; pointer-events: none; }
+.leaflet-marker-icon.map-city-wrap:focus-visible { outline: none; }
+.leaflet-marker-icon.map-city-wrap:focus-visible > .map-city { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.map-city {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 120px;
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 4px 12px rgba(var(--shadow-rgb), 0.25);
+  font: italic 500 13px/1 'Fraunces', Georgia, serif;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+}
+.map-city b {
+  font: 700 12px/1 'Inter', sans-serif;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+.map-city span { overflow: hidden; text-overflow: ellipsis; }
+
+.book-map-placing,
+.book-map-card {
+  position: absolute;
+  z-index: 600;
+  left: 12px;
+  right: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(var(--shadow-rgb), 0.2);
+  padding: 14px 16px;
+}
+.book-map-placing { top: 12px; display: flex; flex-direction: column; gap: 8px; max-width: 520px; }
+.book-map-placing__row { display: flex; gap: 8px; align-items: center; }
+.book-map-results { list-style: none; margin: 0; padding: 0; max-height: 200px; overflow: auto; }
+.book-map-results button {
+  font: inherit;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px;
+  color: var(--color-text);
+  cursor: pointer;
+}
+.book-map-results button:hover,
+.book-map-results button:focus-visible { background: var(--color-surface-subtle); }
+
+.book-map-card { bottom: 12px; display: flex; gap: 14px; max-width: 460px; }
+.book-map-card__cover { width: 72px; flex-shrink: 0; align-self: flex-start; }
+.book-map-card__body { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-right: 28px; }
+.book-map-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; }
+.book-map-card__close { position: absolute !important; top: 4px; right: 4px; }
+
+.book-map-viewer__bar { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
+.book-map-viewer__nav { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
