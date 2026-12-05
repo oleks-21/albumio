@@ -92,6 +92,8 @@ function MapPage({ onOpenAuth }) {
     // shortcut: OpenStreetMap's own tiles are free for light use; move to a hosted tile plan if traffic grows.
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      // The site sends no referrer, but OSM refuses tiles without one; the origin alone carries no secrets.
+      referrerPolicy: 'strict-origin',
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(m);
     layer.current = L.layerGroup().addTo(m);

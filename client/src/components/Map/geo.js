@@ -3,7 +3,10 @@
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 
 async function nominatim(path) {
-  const res = await fetch(`${NOMINATIM}${path}`, { headers: { Accept: 'application/json' } });
+  const res = await fetch(`${NOMINATIM}${path}`, {
+    headers: { Accept: 'application/json' },
+    referrerPolicy: 'strict-origin', // Nominatim requires a referrer from browser apps; send the origin only
+  });
   if (!res.ok) throw new Error('The place search isn’t answering. Try again in a moment.');
   return res.json();
 }
