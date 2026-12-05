@@ -33,6 +33,8 @@ import './BookMap.css';
 
 // Below this zoom, books gather under their city; at or above it each sits at its own spot.
 const CITY_ZOOM = 9;
+// At or below this zoom (about a continent in view), a city shrinks to its count; its name stays in the tooltip.
+const DOT_ZOOM = 5;
 const START = { center: [48, 15], zoom: 4 };
 
 const esc = (text) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -46,11 +48,12 @@ const bookIcon = (pin) => L.divIcon({
     + `<span class="map-book__tag">${pin.public ? `♥ ${pin.likeCount}` : 'private'}</span></div>`,
 });
 
-const cityIcon = (group) => L.divIcon({
+const cityIcon = (group, dot) => L.divIcon({
   className: 'map-city-wrap',
-  iconSize: [120, 34],
-  iconAnchor: [60, 17],
-  html: `<div class="map-city"><b>${group.pins.length}</b><span>${esc(group.name)}</span></div>`,
+  iconSize: [100, 26],
+  iconAnchor: [50, 13],
+  html: dot ? `<div class="map-city is-dot"><b>${group.pins.length}</b></div>`
+    : `<div class="map-city"><b>${group.pins.length}</b><span>${esc(group.name)}</span></div>`,
 });
 
 const pinLabel = (pin) => `${pin.title.text}${pin.public ? `, ${pin.likeCount} ${pin.likeCount === 1 ? 'like' : 'likes'}` : ', private'}`;
@@ -112,7 +115,7 @@ function MapPage({ onOpenAuth }) {
     layer.current.clearLayers();
     if (zoom < CITY_ZOOM) {
       for (const group of groupByCity(pins)) {
-        L.marker([group.lat, group.lng], { icon: cityIcon(group), title: `${group.name}: ${group.pins.length} ${group.pins.length === 1 ? 'book' : 'books'}`, keyboard: true })
+        L.marker([group.lat, group.lng], { icon: cityIcon(group, zoom <= DOT_ZOOM), title: `${group.name}: ${group.pins.length} ${group.pins.length === 1 ? 'book' : 'books'}`, keyboard: true })
           .on('click', () => map.current.flyTo([group.lat, group.lng], CITY_ZOOM + 3))
           .addTo(layer.current);
       }

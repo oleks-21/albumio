@@ -111,24 +111,24 @@ button.book-map-list__title { cursor: pointer; text-decoration: underline; text-
 .map-city {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  max-width: 120px;
-  padding: 4px 10px 4px 4px;
+  gap: 4px;
+  max-width: 100px;
+  padding: 2px 7px 2px 2px;
   border-radius: 999px;
   background: var(--color-surface);
   color: var(--color-text);
   border: 1px solid var(--color-border);
-  box-shadow: 0 4px 12px rgba(var(--shadow-rgb), 0.25);
-  font: italic 500 13px/1 'Fraunces', Georgia, serif;
+  box-shadow: 0 2px 8px rgba(var(--shadow-rgb), 0.25);
+  font: italic 500 11px/1 'Fraunces', Georgia, serif;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
 }
 .map-city b {
-  font: 700 12px/1 'Inter', sans-serif;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 6px;
+  font: 700 10px/1 'Inter', sans-serif;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -137,6 +137,8 @@ button.book-map-list__title { cursor: pointer; text-decoration: underline; text-
   color: var(--color-on-accent);
 }
 .map-city span { overflow: hidden; text-overflow: ellipsis; }
+.map-city.is-dot { padding: 1px; }
+.map-city.is-dot b { min-width: 16px; height: 16px; padding: 0 4px; font-size: 9px; }
 
 .book-map-placing,
 .book-map-card {
