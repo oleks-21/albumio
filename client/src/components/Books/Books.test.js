@@ -365,7 +365,7 @@ describe('signed-in host', () => {
       const { body } = calls.find((c) => c.method === 'PUT');
       expect(body).toMatchObject({ background: '#e4ebf2', pattern: 'ruled', strokes: [] });
       expect(body.items[0]).toMatchObject({ type: 'photo', frame: 'tape' });
-    });
+    }, 10000); // heavy Konva interaction; near 5s on its own, over it under full-suite load
 
     test('selects several items at once and removes them together', async () => {
       const note = (id, text) => ({ id, type: 'text', text, font: 'Caveat', size: 48, color: '#3b2a20', bold: false, italic: false, align: 'left', x: 0.1, y: 0.1, w: 0.6, rotation: 0 });

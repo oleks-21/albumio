@@ -11,18 +11,6 @@
   .book-page-wrap { padding: 24px 24px 120px; }
 }
 
-.book-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 16px;
-  padding: 64px 16px;
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
 /* Covers: titles size with the cover (cqw), like on the 3D book */
 .book-cover {
   display: flex;
@@ -85,9 +73,9 @@
   border-radius: 10px;
 }
 
-.book-shelf__link:hover .book-cover { transform: translateY(-4px); }
+.book-shelf__link:hover .book-cover { transform: translateY(-4px) rotate(-3deg); box-shadow: inset 6px 0 0 rgba(0, 0, 0, 0.18), 0 14px 22px -8px rgba(0, 0, 0, 0.35); }
 .book-shelf__link:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 4px; }
-.book-cover { transition: transform 160ms ease; }
+.book-cover { transition: transform var(--dur-base) var(--ease-paper), box-shadow var(--dur-base) var(--ease-paper); transform-origin: bottom left; }
 
 .book-shelf__meta { color: var(--color-text-secondary); font-size: 0.875rem; }
 

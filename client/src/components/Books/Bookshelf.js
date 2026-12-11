@@ -1,7 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom';
-import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
@@ -20,6 +19,8 @@ import BookDialog from './BookDialog';
 import BookView from './BookView';
 import { BookCover } from './BookArt';
 import HostSignInPrompt from '../Events/HostSignInPrompt';
+import Bookplate from '../common/Bookplate';
+import PageHeader from '../common/PageHeader';
 import { selectHostReady } from '../../store/store';
 import { loadBookFonts } from './pageLayout';
 import { hasWebGL, prefersReducedMotion } from './webgl';
@@ -115,28 +116,26 @@ function Shelf({ onOpenAuth }) {
 
   let body;
   if (error?.code === 'feature_disabled') {
-    body = <div className="book-state"><Typography>Photo books aren’t available yet.</Typography></div>;
+    body = <Bookplate>Photo books aren’t available yet.</Bookplate>;
   } else if (error && !books) {
     body = (
-      <div className="book-state">
+      <Bookplate action={<Button variant="contained" onClick={load}>Retry</Button>}>
         <Alert severity="error" variant="outlined">{error.message}</Alert>
-        <Button variant="contained" onClick={load}>Retry</Button>
-      </div>
+      </Bookplate>
     );
   } else if (!books) {
     body = <ul className="book-shelf" aria-busy="true" aria-label="Loading books">{[0, 1, 2].map((i) => <li key={i} className="book-shelf__item is-placeholder" />)}</ul>;
   } else if (books.length === 0) {
     body = (
-      <div className="book-state">
-        <Typography variant="h2" component="h2" sx={{ fontSize: '1.75rem' }}>Make your first photo book</Typography>
-        <Typography color="text.secondary" sx={{ maxWidth: 460 }}>
-          Lay out photos from your library on pages, add notes, and keep each book on your shelf.
-        </Typography>
-        <Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New book</Button>
-      </div>
+      <Bookplate
+        title="Make your first photo book"
+        action={<Button variant="contained" size="large" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New book</Button>}
+      >
+        Lay out photos from your library on pages, add notes, and keep each book on your shelf.
+      </Bookplate>
     );
   } else if (visible.length === 0) {
-    body = <div className="book-state"><Typography>No books match “{query.trim()}”.</Typography><Button onClick={() => setQuery('')}>Show all books</Button></div>;
+    body = <Bookplate action={<Button onClick={() => setQuery('')}>Show all books</Button>}>No books match “{query.trim()}”.</Bookplate>;
   } else if (webgl) {
     body = (
       <>
@@ -196,13 +195,13 @@ function Shelf({ onOpenAuth }) {
 
   return (
     <div className="book-page-wrap">
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: 2, mb: 3 }}>
-        <div>
-          <Typography variant="h1" sx={{ fontSize: { xs: '2rem', md: '2.5rem' } }}>Photo books</Typography>
-          <Typography color="text.secondary">Books you lay out from your library photos.</Typography>
-        </div>
-        {books?.length > 0 && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New book</Button>}
-      </Box>
+      <PageHeader
+        eyebrow="The stacks"
+        title="Photo books"
+        count={books?.length > 0 ? plural(books.length, 'book') : null}
+        description="Books you lay out from your library photos."
+        actions={books?.length > 0 && <Button variant="contained" startIcon={<AddIcon />} onClick={() => setCreateOpen(true)}>New book</Button>}
+      />
       {error && books && <Alert severity="warning" sx={{ mb: 2 }}>{error.message}</Alert>}
       {moveError && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setMoveError(null)}>{moveError.message}</Alert>}
       {books?.length > 0 && (

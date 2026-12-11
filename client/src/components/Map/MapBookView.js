@@ -5,6 +5,7 @@ import Button from '@mui/material/Button';
 import CircularProgress from '@mui/material/CircularProgress';
 import IconButton from '@mui/material/IconButton';
 import Typography from '@mui/material/Typography';
+import Bookplate from '../common/Bookplate';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
@@ -38,14 +39,13 @@ export default function MapBookView({ bookId }) {
     return (
       <div className="book-page-wrap">
         {back}
-        <div className="book-state">
+        <Bookplate action={error.status !== 404 && <Button variant="contained" onClick={load}>Retry</Button>}>
           <Alert severity="error" variant="outlined">{error.status === 404 ? 'This book isn’t public anymore.' : error.message}</Alert>
-          {error.status !== 404 && <Button variant="contained" onClick={load}>Retry</Button>}
-        </div>
+        </Bookplate>
       </div>
     );
   }
-  if (!data) return <div className="book-state"><CircularProgress aria-label="Loading the book" /></div>;
+  if (!data) return <div className="book-page-wrap" style={{ display: 'grid', placeItems: 'center', minHeight: 240 }}><CircularProgress aria-label="Loading the book" /></div>;
 
   const { book, photos } = data;
   const last = lastSpread(book.pages.length);

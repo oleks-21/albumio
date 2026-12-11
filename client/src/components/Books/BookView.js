@@ -26,6 +26,7 @@ import BookDialog from './BookDialog';
 import { BookCover, PageView } from './BookArt';
 import ConfirmDialog from '../common/ConfirmDialog';
 import HostSignInPrompt from '../Events/HostSignInPrompt';
+import Bookplate from '../common/Bookplate';
 import useLibraryImages from '../Album/useLibraryImages';
 import { hasWebGL, prefersReducedMotion } from './webgl';
 import SceneBoundary from './SceneBoundary';
@@ -155,12 +156,13 @@ export default function BookView({ bookId, onOpenAuth }) {
   if (error && !book) {
     return (
       <div className="book-page-wrap">
-        <div className="book-state">
-          <Alert severity="error" variant="outlined">{error.message}</Alert>
-          {error.status === 404
+        <Bookplate
+          action={error.status === 404
             ? <Button variant="contained" component={RouterLink} to="/shelf">Back to your books</Button>
             : <Button variant="contained" onClick={load}>Retry</Button>}
-        </div>
+        >
+          <Alert severity="error" variant="outlined">{error.message}</Alert>
+        </Bookplate>
       </div>
     );
   }

@@ -33,6 +33,7 @@ import Slideshow from '../Slideshow/Slideshow';
 import FileSelect from '../FileSelect/FileSelect';
 import ConfirmDialog from '../common/ConfirmDialog';
 import StampToast from '../common/StampToast';
+import Bookplate from '../common/Bookplate';
 import useImageStatus from '../common/useImageStatus';
 import { tokens } from '../../theme';
 import '../Album/Album.css';
@@ -44,11 +45,7 @@ const DEAD_SESSION = ['guest_session_expired', 'guest_session_blocked', 'invitat
 function EventMessage({ title, children, action }) {
   return (
     <div className="event-page">
-      <div className="library-state event-message">
-        <Typography variant="h2" component="h1" sx={{ fontSize: '1.75rem' }}>{title}</Typography>
-        <Typography color="text.secondary" sx={{ maxWidth: 460 }}>{children}</Typography>
-        {action}
-      </div>
+      <Bookplate className="event-message" title={title} headingComponent="h1" action={action}>{children}</Bookplate>
     </div>
   );
 }
@@ -303,20 +300,18 @@ export default function EventAlbum({ onOpenAuth }) {
       body = <ul className="library-grid" aria-busy="true" aria-label="Loading photos">{Array.from({ length: 6 }, (_, i) => <li key={i} className="photo-card is-placeholder"><div className="photo-card__frame"><span className="photo-card__skeleton" /></div></li>)}</ul>;
     } else if (photosApi.error && photos.length === 0) {
       body = (
-        <div className="library-state">
+        <Bookplate action={<Button variant="contained" onClick={() => refreshPhotos()}>Retry</Button>}>
           <Alert severity="error" variant="outlined">{photosApi.error.message}</Alert>
-          <Button variant="contained" onClick={() => refreshPhotos()}>Retry</Button>
-        </div>
+        </Bookplate>
       );
     } else if (photos.length === 0) {
       body = (
-        <div className="library-state">
-          <Typography variant="h2" component="h2" sx={{ fontSize: '1.5rem' }}>No photos yet</Typography>
-          <Typography color="text.secondary" sx={{ maxWidth: 420 }}>
-            {isHost ? 'Invite guests with a link or QR code, or add the first photos yourself.' : caps.canAdd ? 'Be the first to add one.' : 'Check back soon.'}
-          </Typography>
-          {isHost && <Button variant="contained" startIcon={<PersonAddAltOutlinedIcon />} onClick={() => setInviteOpen(true)}>Invite guests</Button>}
-        </div>
+        <Bookplate
+          title="No photos yet"
+          action={isHost && <Button variant="contained" startIcon={<PersonAddAltOutlinedIcon />} onClick={() => setInviteOpen(true)}>Invite guests</Button>}
+        >
+          {isHost ? 'Invite guests with a link or QR code, or add the first photos yourself.' : caps.canAdd ? 'Be the first to add one.' : 'Check back soon.'}
+        </Bookplate>
       );
     } else {
       body = (

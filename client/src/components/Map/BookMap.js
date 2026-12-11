@@ -170,7 +170,7 @@ function MapPage({ onOpenAuth }) {
   return (
     <div className="book-page-wrap book-map-page">
       <aside className="book-map-side">
-        <Typography variant="h1" sx={{ fontSize: '1.5rem', fontWeight: 600, fontFamily: 'inherit' }}>Book map</Typography>
+        <div className="page-header__plate"><Typography variant="h1" className="page-header__title">Book map</Typography></div>
         <Typography color="text.secondary" sx={{ mb: 2 }}>Pin your photo books where they happened. Public books show up for everyone, who can open and like them.</Typography>
         {error && <Alert severity="error" variant="outlined" action={<Button onClick={loadPins}>Retry</Button>}>{error.message}</Alert>}
         <Typography variant="overline" color="text.secondary">Your books</Typography>

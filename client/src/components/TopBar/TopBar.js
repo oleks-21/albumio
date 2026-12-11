@@ -229,7 +229,7 @@ export default function TopBar({ onOpenAuth }) {
             )}
             {guestChrome ? null : isLoggedIn ? (
               <>
-                {!onLibrary && !onEvents && !onShelf && (
+                {!onLibrary && !onEvents && !onShelf && !onMap && (
                   <Button variant="contained" component={RouterLink} to={LIBRARY_PATH} sx={{ ...ctaSx, display: showTabs ? { xs: 'none', md: 'inline-flex' } : undefined }}>
                     <Box component="span" sx={wideLabel}>Open library</Box>
                     <Box component="span" sx={narrowLabel}>Library</Box>

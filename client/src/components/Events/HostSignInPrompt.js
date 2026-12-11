@@ -1,7 +1,7 @@
 import { useDispatch } from 'react-redux';
 import Button from '@mui/material/Button';
-import Typography from '@mui/material/Typography';
 import { logout } from '../../store/store';
+import Bookplate from '../common/Bookplate';
 
 /**
  * Shown to a signed-in host whose browser has no event-album token yet (it
@@ -11,20 +11,23 @@ import { logout } from '../../store/store';
 export default function HostSignInPrompt({ onOpenAuth, feature = 'event albums' }) {
   const dispatch = useDispatch();
   return (
-    <div className="library-state event-message">
-      <Typography variant="h2" component="h1" sx={{ fontSize: '1.75rem' }}>Log in again to use {feature}</Typography>
-      <Typography color="text.secondary" sx={{ maxWidth: 460 }}>
-        For your security, {feature} need a fresh sign-in. Your photo library isn’t affected.
-      </Typography>
-      <Button
-        variant="contained"
-        onClick={() => {
-          dispatch(logout());
-          onOpenAuth?.('login');
-        }}
-      >
-        Log in again
-      </Button>
-    </div>
+    <Bookplate
+      className="event-message"
+      title={`Log in again to use ${feature}`}
+      headingComponent="h1"
+      action={(
+        <Button
+          variant="contained"
+          onClick={() => {
+            dispatch(logout());
+            onOpenAuth?.('login');
+          }}
+        >
+          Log in again
+        </Button>
+      )}
+    >
+      For your security, {feature} need a fresh sign-in. Your photo library isn’t affected.
+    </Bookplate>
   );
 }
