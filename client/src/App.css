@@ -2,5 +2,6 @@
   min-height: calc(100vh - var(--header-height));
   display: block;
   background-color: var(--color-page);
+  background-image: var(--paper-grain);
   color: var(--color-text);
 }

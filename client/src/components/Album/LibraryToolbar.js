@@ -101,7 +101,7 @@ export default function LibraryToolbar({
           variant="outlined"
           startIcon={<FilterListIcon />}
           onClick={onOpenCollections}
-          sx={{ '@media (min-width: 1024px)': { display: 'none' } }}
+          sx={{ display: { md: 'none' } }}
         >
           Filters{selectedCollections.length + selectedTags.length ? ` (${selectedCollections.length + selectedTags.length})` : ''}
         </Button>

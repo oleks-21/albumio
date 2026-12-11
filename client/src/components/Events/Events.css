@@ -11,7 +11,7 @@
   .event-page { padding: 24px 24px 120px; }
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1200px) {
   .event-page { padding: 32px 32px 120px; }
 }
 
@@ -222,7 +222,7 @@
   display: none;
 }
 
-@media (max-width: 599px) {
+@media (max-width: 599.95px) {
   .event-fab {
     display: block;
     position: sticky;

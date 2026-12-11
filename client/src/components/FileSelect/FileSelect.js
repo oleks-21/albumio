@@ -13,8 +13,6 @@ import Alert from '@mui/material/Alert';
 import Autocomplete from '@mui/material/Autocomplete';
 import TextField from '@mui/material/TextField';
 import CircularProgress from '@mui/material/CircularProgress';
-import useMediaQuery from '@mui/material/useMediaQuery';
-import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import CloudUploadOutlinedIcon from '@mui/icons-material/CloudUploadOutlined';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -75,7 +73,6 @@ export default function FileSelect({
   title = 'Add photos', doneLabel,
 }) {
   const email = useSelector(state => state.user.email);
-  const fullScreen = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [items, setItems] = useState([]);
   const [collection, setCollection] = useState('');
   const [skipped, setSkipped] = useState([]);
@@ -360,7 +357,7 @@ export default function FileSelect({
     <Dialog
       open={open}
       onClose={handleClose}
-      fullScreen={fullScreen}
+     
       maxWidth="sm"
       fullWidth
       keepMounted

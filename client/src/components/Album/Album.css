@@ -4,7 +4,7 @@
   display: block;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .library {
     display: grid;
     grid-template-columns: 260px minmax(0, 1fr);
@@ -15,7 +15,7 @@
   display: none;
 }
 
-@media (min-width: 1024px) {
+@media (min-width: 900px) {
   .library-sidebar {
     display: block;
     position: sticky;
@@ -42,7 +42,7 @@
   .library-main { padding: 24px 24px 120px; }
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1200px) {
   .library-main { padding: 24px 32px 120px; }
 }
 

@@ -13,8 +13,6 @@ import Typography from '@mui/material/Typography';
 import LinearProgress from '@mui/material/LinearProgress';
 import Divider from '@mui/material/Divider';
 import CircularProgress from '@mui/material/CircularProgress';
-import useMediaQuery from '@mui/material/useMediaQuery';
-import { useTheme } from '@mui/material/styles';
 import { eventApi } from './eventApi';
 import { formatBytes } from './format';
 import { tokens } from '../../theme';
@@ -54,7 +52,6 @@ function Meter({ label, value, max, format = String }) {
  * with the event's version so edits from another tab are never overwritten.
  */
 export default function EventSettingsDialog({ open, event, onClose, onSaved }) {
-  const fullScreen = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [form, setForm] = useState(null);
   const [error, setError] = useState(null);
   const [pending, setPending] = useState(false);
@@ -103,7 +100,7 @@ export default function EventSettingsDialog({ open, event, onClose, onSaved }) {
   const minutes = Math.ceil(((event.signedUrlSeconds || 120) + 60) / 60);
 
   return (
-    <Dialog open={open} onClose={pending ? undefined : onClose} fullScreen={fullScreen} maxWidth="sm" fullWidth aria-labelledby="event-settings-title">
+    <Dialog open={open} onClose={pending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="event-settings-title">
       <DialogTitle id="event-settings-title">Event settings</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5}>

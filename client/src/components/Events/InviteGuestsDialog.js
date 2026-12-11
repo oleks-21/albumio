@@ -14,8 +14,6 @@ import Alert from '@mui/material/Alert';
 import Stack from '@mui/material/Stack';
 import Divider from '@mui/material/Divider';
 import CircularProgress from '@mui/material/CircularProgress';
-import useMediaQuery from '@mui/material/useMediaQuery';
-import { useTheme } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import IosShareIcon from '@mui/icons-material/IosShare';
@@ -54,7 +52,6 @@ function Permission({ checked, onChange, label, help, disabled }) {
  * links. Only a hash of each link is stored on the server.
  */
 export default function InviteGuestsDialog({ open, event, onClose }) {
-  const fullScreen = useMediaQuery(useTheme().breakpoints.down('sm'));
   const [form, setForm] = useState(defaults);
   const [created, setCreated] = useState(null); // { link, invitation, qr }
   const [invitations, setInvitations] = useState(null);
@@ -174,7 +171,7 @@ export default function InviteGuestsDialog({ open, event, onClose }) {
   };
 
   return (
-    <Dialog open={open} onClose={pending ? undefined : onClose} fullScreen={fullScreen} maxWidth="sm" fullWidth aria-labelledby="invite-title">
+    <Dialog open={open} onClose={pending ? undefined : onClose} maxWidth="sm" fullWidth aria-labelledby="invite-title">
       <DialogTitle id="invite-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', pr: 1.5 }}>
         Invite guests
         <IconButton aria-label="Close" onClick={onClose} disabled={pending} sx={{ width: 44, height: 44 }}>

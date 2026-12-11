@@ -105,6 +105,8 @@ export const fonts = {
 // Fixed header height per breakpoint; the spacer in App.js uses the same values.
 export const HEADER_HEIGHT = { xs: 64, md: 72 };
 
+const PHONE = '@media (max-width: 599.95px)';
+
 const focusRing = (color) => ({ outline: `2px solid ${color}`, outlineOffset: 2 });
 
 const typography = {
@@ -139,7 +141,21 @@ const componentsFor = (ring) => ({
     styleOverrides: { root: { '&.Mui-focusVisible': ring } },
   },
   MuiDialog: {
-    styleOverrides: { paper: { borderRadius: radius.dialog, '&.MuiDialog-paperFullScreen': { borderRadius: 0 } } },
+    styleOverrides: {
+      paper: {
+        borderRadius: radius.dialog,
+        '&.MuiDialog-paperFullScreen': { borderRadius: 0 },
+        // Phones: every dialog except small confirms (maxWidth="xs") fills the screen.
+        [PHONE]: {
+          '&:not(.MuiDialog-paperWidthXs)': { margin: 0, width: '100%', maxWidth: '100%', height: '100%', maxHeight: 'none', borderRadius: 0 },
+        },
+      },
+    },
+  },
+  MuiDialogActions: {
+    styleOverrides: {
+      root: { [PHONE]: { paddingBottom: 'max(16px, env(safe-area-inset-bottom))' } },
+    },
   },
   MuiChip: {
     styleOverrides: { root: { fontWeight: 500, borderRadius: radius.pill } },

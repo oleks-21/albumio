@@ -374,7 +374,7 @@ export default function Album() {
         )}
       </div>
 
-      {/* Collections drawer below 1024px */}
+      {/* Collections drawer below md (900px) */}
       <Drawer
         open={collectionsOpen}
         onClose={() => setCollectionsOpen(false)}
