@@ -243,3 +243,37 @@
   60% { opacity: 1; transform: scale(0.97) rotate(-2deg); }
   to { transform: scale(1) rotate(-2deg); }
 }
+
+/* ---------- Motion ---------- */
+/* A new section turns in like a page. Only the start is animated (fill: backwards) so no transform
+   lingers on the wrapper afterwards to trap position: fixed children. */
+.page-turn {
+  animation: page-turn var(--dur-slow) var(--ease-paper) backwards;
+  transform-origin: left center;
+}
+
+@keyframes page-turn {
+  from { opacity: 0; transform: perspective(1600px) rotateY(-5deg) translateX(14px); }
+}
+
+/* Cards file into the drawer one after another (first 12 staggered, the rest together) */
+:is(.library-grid, .event-grid, .book-shelf) > li {
+  animation: file-in var(--dur-slow) var(--ease-paper) backwards;
+  animation-delay: 360ms;
+}
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(1) { animation-delay: 0ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(2) { animation-delay: 30ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(3) { animation-delay: 60ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(4) { animation-delay: 90ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(5) { animation-delay: 120ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(6) { animation-delay: 150ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(7) { animation-delay: 180ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(8) { animation-delay: 210ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(9) { animation-delay: 240ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(10) { animation-delay: 270ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(11) { animation-delay: 300ms; }
+:is(.library-grid, .event-grid, .book-shelf) > li:nth-child(12) { animation-delay: 330ms; }
+
+@keyframes file-in {
+  from { opacity: 0; transform: translateY(10px) rotate(-0.4deg); }
+}

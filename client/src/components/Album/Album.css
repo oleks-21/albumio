@@ -172,13 +172,15 @@
   position: absolute;
   inset: 6px;
   border-radius: 3px;
-  background: linear-gradient(100deg, var(--color-surface-subtle) 30%, var(--color-shimmer) 50%, var(--color-surface-subtle) 70%);
-  background-size: 200% 100%;
-  animation: photo-card-shimmer 1.4s linear infinite;
+  /* A slow sweep across grainy paper, like pages leafing past */
+  background:
+    var(--paper-grain),
+    linear-gradient(100deg, var(--color-surface-subtle) 30%, var(--color-shimmer) 50%, var(--color-surface-subtle) 70%) 0 0 / 200% 100%;
+  animation: photo-card-shimmer 2.2s var(--ease-paper) infinite;
 }
 
 @keyframes photo-card-shimmer {
-  to { background-position: -200% 0; }
+  to { background-position: 0 0, -200% 0; }
 }
 
 .photo-card__failed {

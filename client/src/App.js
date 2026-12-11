@@ -3,7 +3,7 @@ import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import TopBar from './components/TopBar/TopBar';
 import MainPage from './components/MainPage/MainPage';
 import Login from './components/Login/Login';
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from 'react-redux';
 import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
@@ -54,6 +54,8 @@ export default function App() {
   const [auth, setAuth] = useState({ open: false, register: false });
   const openAuth = useCallback((mode) => setAuth({ open: true, register: mode === 'register' }), []);
   const closeAuth = useCallback(() => setAuth((prev) => ({ ...prev, open: false })), []);
+  // Each section (first path segment) turns in like a page; moving within one (e.g. /shelf → /shelf/:id) keeps its state.
+  const section = useLocation().pathname.split('/')[1];
 
   return (
     <div className="App">
@@ -63,48 +65,50 @@ export default function App() {
         <Box aria-hidden sx={{ height: { xs: HEADER_HEIGHT.xs, md: HEADER_HEIGHT.md } }} />
         <main className="App-main" id="main">
           <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/" element={<MainPage onOpenAuth={openAuth} />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/edit" element={<EditImage />} />
-              <Route
-                path="/album_display"
-                element={
-                  <ProtectedRoute>
-                    <Album />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/events"
-                element={
-                  <ProtectedRoute>
-                    <EventAlbums onOpenAuth={openAuth} />
-                  </ProtectedRoute>
-                }
-              />
-              {/* Hosts and guests share the album page; the server decides access. */}
-              <Route path="/events/:albumId" element={<EventAlbum onOpenAuth={openAuth} />} />
-              <Route
-                path="/shelf/:bookId?"
-                element={
-                  <ProtectedRoute>
-                    <Bookshelf onOpenAuth={openAuth} />
-                  </ProtectedRoute>
-                }
-              />
-              <Route
-                path="/map/:bookId?"
-                element={
-                  <ProtectedRoute>
-                    <BookMap onOpenAuth={openAuth} />
-                  </ProtectedRoute>
-                }
-              />
-              <Route path="/join" element={<GuestJoin />} />
-              <Route path="/screen" element={<Screen />} />
-              <Route path="*" element={<NotFound />} />
-            </Routes>
+            <div key={section} className="page-turn">
+              <Routes>
+                <Route path="/" element={<MainPage onOpenAuth={openAuth} />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/edit" element={<EditImage />} />
+                <Route
+                  path="/album_display"
+                  element={
+                    <ProtectedRoute>
+                      <Album />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/events"
+                  element={
+                    <ProtectedRoute>
+                      <EventAlbums onOpenAuth={openAuth} />
+                    </ProtectedRoute>
+                  }
+                />
+                {/* Hosts and guests share the album page; the server decides access. */}
+                <Route path="/events/:albumId" element={<EventAlbum onOpenAuth={openAuth} />} />
+                <Route
+                  path="/shelf/:bookId?"
+                  element={
+                    <ProtectedRoute>
+                      <Bookshelf onOpenAuth={openAuth} />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/map/:bookId?"
+                  element={
+                    <ProtectedRoute>
+                      <BookMap onOpenAuth={openAuth} />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route path="/join" element={<GuestJoin />} />
+                <Route path="/screen" element={<Screen />} />
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </div>
           </Suspense>
         </main>
         <Login open={auth.open} register={auth.register} handleClose={closeAuth} onSwitchMode={openAuth} />
