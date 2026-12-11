@@ -15,7 +15,7 @@ import { useResolvedScheme } from '../common/ColorModeToggle';
 
 const IMG = `${process.env.PUBLIC_URL}/images`;
 
-// Chartreuse button on the forest band, in both color schemes.
+// Apricot button on the cloth-bound bands, in both color schemes.
 const ctaButtonSx = { flexShrink: 0, bgcolor: tokens.highlight, color: tokens.onHighlight, '&:hover': { bgcolor: tokens.highlight, filter: 'brightness(1.07)' } };
 
 // The hero filmstrip: staggered heights, tallest in the middle.
@@ -169,7 +169,7 @@ export default function MainPage({ onOpenAuth }) {
                 <Reveal delay={i * 100} sx={{ height: '100%' }}>
                   <div className="home-bento__card">
                     <div className="home-bento__text">
-                      <span className="home-bento__num" aria-hidden="true">{i + 1}</span>
+                      <span className="home-bento__num" aria-hidden="true">No. {i + 1}</span>
                       <Typography variant="h3" component="h3" sx={{ fontSize: '1.25rem', mb: 0.75 }}>
                         <span className="visually-hidden">Step {i + 1}: </span>{step.title}
                       </Typography>
@@ -253,9 +253,13 @@ export default function MainPage({ onOpenAuth }) {
         <SectionContainer>
           <Box
             sx={{
-              background: `linear-gradient(160deg, ${tokens.bandStart} 0%, ${tokens.bandEnd} 100%)`,
+              // A cloth book cover: grain over the band, a darker spine and a gilt rule
+              background: `var(--paper-grain), linear-gradient(160deg, ${tokens.bandStart} 0%, ${tokens.bandEnd} 100%)`,
               color: tokens.viewerText,
-              borderRadius: '28px',
+              borderRadius: '6px 22px 22px 6px',
+              boxShadow: `inset 18px 0 0 rgba(0, 0, 0, 0.18), inset 0 0 0 12px transparent, 0 18px 40px -20px rgba(var(--shadow-rgb), 0.5)`,
+              outline: `1px solid color-mix(in srgb, ${tokens.sand} 55%, transparent)`,
+              outlineOffset: '-14px',
               px: { xs: 3, md: 8 },
               py: { xs: 5, md: 8 },
               display: 'flex',
