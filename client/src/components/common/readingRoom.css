@@ -1,0 +1,245 @@
+/* Reading-room motifs shared across pages: page header, bookplate, catalog
+   cards, date stamps, stamp toast, ribbon. Colors only via --color-* vars. */
+
+/* ---------- Page header with brass label holder ---------- */
+.page-header { margin-bottom: 24px; }
+
+.page-header__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.page-header__text { flex: 1 1 260px; min-width: 0; }
+
+.page-header__eyebrow {
+  margin: 0 0 8px;
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  font-size: 0.9375rem;
+  color: var(--color-text-secondary);
+}
+
+.page-header__plate {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 26px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 3px var(--color-surface), inset 0 0 0 4px var(--color-border);
+}
+
+/* The two "screws" holding the label */
+.page-header__plate::before,
+.page-header__plate::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  opacity: 0.55;
+}
+.page-header__plate::before { left: 10px; }
+.page-header__plate::after { right: 10px; }
+
+.page-header__plate .page-header__title {
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: clamp(1.375rem, 1.1rem + 1vw, 1.75rem);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.page-header__count,
+.catalog-meta {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  letter-spacing: 0.02em;
+  color: var(--color-text-secondary);
+  white-space: nowrap;
+}
+
+.page-header__desc { margin-top: 10px !important; max-width: 60ch; }
+
+.page-header__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.page-header__tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+/* ---------- Bookplate (empty / sign-in / error states) ---------- */
+.bookplate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  max-width: 640px;
+  margin: 8px auto;
+  padding: 48px 24px 40px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  background: var(--color-surface) var(--paper-grain);
+  /* Double rule: outer line, paper gap, inner line */
+  box-shadow:
+    inset 0 0 0 8px var(--color-surface),
+    inset 0 0 0 9px var(--color-accent),
+    0 1px 2px rgba(var(--shadow-rgb), 0.06);
+}
+
+/* Corner ornaments */
+.bookplate::before,
+.bookplate::after {
+  content: '❦';
+  position: absolute;
+  top: 18px;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  line-height: 1;
+  color: var(--color-accent);
+  opacity: 0.7;
+}
+.bookplate::before { left: 20px; }
+.bookplate::after { right: 20px; transform: scaleX(-1); }
+
+.bookplate__mark {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 1rem;
+  color: var(--color-accent);
+  letter-spacing: 0.04em;
+}
+
+.bookplate__title.MuiTypography-root {
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 1.75rem);
+}
+
+.bookplate__body { max-width: 48ch; color: var(--color-text-secondary); }
+
+/* ---------- Catalog card (collections, slideshows, events) ---------- */
+.catalog-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-sizing: border-box;
+  padding: 10px 14px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background:
+    linear-gradient(var(--color-border), var(--color-border)) 14px 34px / calc(100% - 28px) 1px no-repeat,
+    var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  box-shadow: 0 1px 0 rgba(var(--shadow-rgb), 0.05);
+  transition: transform var(--dur-base) var(--ease-paper), box-shadow var(--dur-base) var(--ease-paper);
+}
+
+/* The punched hole where the drawer rod runs */
+.catalog-card::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--color-page);
+  box-shadow: inset 0 1px 1px rgba(var(--shadow-rgb), 0.25);
+}
+
+@media (hover: hover) {
+  .catalog-card.is-interactive:hover {
+    transform: translateY(-3px) rotate(-0.5deg);
+    box-shadow: 0 8px 18px -8px rgba(var(--shadow-rgb), 0.35);
+  }
+}
+
+.catalog-card.is-active {
+  border-color: var(--color-accent);
+  background-color: var(--color-selected);
+}
+
+/* ---------- Ribbon bookmark (active nav / active collection) ---------- */
+.ribbon-mark {
+  position: absolute;
+  top: -1px;
+  right: 12px;
+  width: 10px;
+  height: 18px;
+  background: var(--color-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+  transform-origin: top;
+  animation: ribbon-drop var(--dur-slow) var(--ease-paper);
+}
+
+@keyframes ribbon-drop {
+  from { transform: scaleY(0); }
+}
+
+/* ---------- Due-date stamp ---------- */
+.date-stamp {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1.5px solid var(--color-stamp);
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-stamp);
+  transform: rotate(-2deg);
+  white-space: nowrap;
+}
+
+/* ---------- Stamp toast ---------- */
+.stamp-toast {
+  padding: 4px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  box-shadow: 0 10px 28px -10px rgba(var(--shadow-rgb), 0.45);
+  transform: rotate(-2deg);
+  animation: stamp-thunk var(--dur-slow) var(--ease-paper);
+}
+
+.stamp-toast__ink {
+  display: block;
+  padding: 8px 16px;
+  border: 2px solid var(--color-stamp);
+  border-radius: 6px;
+  outline: 1px solid var(--color-stamp);
+  outline-offset: 2px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.9375rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-stamp);
+}
+
+@keyframes stamp-thunk {
+  from { opacity: 0; transform: scale(1.3) rotate(-6deg); }
+  60% { opacity: 1; transform: scale(0.97) rotate(-2deg); }
+  to { transform: scale(1) rotate(-2deg); }
+}

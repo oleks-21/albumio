@@ -5,7 +5,6 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
 import TextField from '@mui/material/TextField';
 import CircularProgress from '@mui/material/CircularProgress';
 import AddPhotoAlternateOutlinedIcon from '@mui/icons-material/AddPhotoAlternateOutlined';
@@ -33,6 +32,7 @@ import Preview from '../Preview/Preview';
 import Slideshow from '../Slideshow/Slideshow';
 import FileSelect from '../FileSelect/FileSelect';
 import ConfirmDialog from '../common/ConfirmDialog';
+import StampToast from '../common/StampToast';
 import useImageStatus from '../common/useImageStatus';
 import { tokens } from '../../theme';
 import '../Album/Album.css';
@@ -446,14 +446,7 @@ export default function EventAlbum({ onOpenAuth }) {
           : 'The photo is removed from the album for everyone. This can’t be undone.'}
       </ConfirmDialog>
 
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={5000}
-        onClose={(_, reason) => reason !== 'clickaway' && setToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {toast ? <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>{toast.message}</Alert> : <span />}
-      </Snackbar>
+      <StampToast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

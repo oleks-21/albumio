@@ -5,7 +5,6 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Typography from '@mui/material/Typography';
 import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
 import Drawer from '@mui/material/Drawer';
 import Divider from '@mui/material/Divider';
 import IconButton from '@mui/material/IconButton';
@@ -22,6 +21,7 @@ import CollectionDisplay, { collectionCounts, collectionLabel, tagCounts } from 
 import SavedSlideshowList, { SaveSlideshowDialog } from '../Preset/Preset';
 import usePresets from '../Preset/usePresets';
 import ConfirmDialog from '../common/ConfirmDialog';
+import StampToast from '../common/StampToast';
 import { tokens, palettes } from '../../theme';
 
 const compareNames = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
@@ -447,18 +447,7 @@ export default function Album() {
         The saved slideshow “<strong>{presetDeleteTarget}</strong>” will be deleted. Your photos stay in your library.
       </ConfirmDialog>
 
-      <Snackbar
-        open={Boolean(toast)}
-        autoHideDuration={5000}
-        onClose={(_, reason) => reason !== 'clickaway' && setToast(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        {toast ? (
-          <Alert severity={toast.severity} variant="filled" onClose={() => setToast(null)}>
-            {toast.message}
-          </Alert>
-        ) : <span />}
-      </Snackbar>
+      <StampToast toast={toast} onClose={() => setToast(null)} />
     </div>
   );
 }

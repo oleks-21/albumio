@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import { BrowserRouter } from 'react-router-dom';
 import './index.css';
+import './components/common/readingRoom.css';
 import { Provider } from 'react-redux';
 import store from './store/store';
 
