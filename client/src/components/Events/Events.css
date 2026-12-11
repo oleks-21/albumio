@@ -226,7 +226,7 @@
   .event-fab {
     display: block;
     position: sticky;
-    bottom: 12px;
+    bottom: calc(var(--bottom-nav-height) + 12px);
     z-index: 5;
     margin-top: 16px;
     filter: drop-shadow(0 6px 16px rgba(var(--shadow-rgb), 0.25));

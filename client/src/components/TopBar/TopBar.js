@@ -25,7 +25,13 @@ import Tooltip from '@mui/material/Tooltip';
 import { useSelector, useDispatch } from 'react-redux';
 import { logout } from '../../store/store';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
+import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined';
+import CelebrationOutlinedIcon from '@mui/icons-material/CelebrationOutlined';
+import MenuBookOutlinedIcon from '@mui/icons-material/MenuBookOutlined';
+import MapOutlinedIcon from '@mui/icons-material/MapOutlined';
+import PersonOutlineIcon from '@mui/icons-material/PersonOutline';
 import { tokens, HEADER_HEIGHT } from '../../theme';
+import './TopBar.css';
 import BrandMark from '../common/BrandMark';
 import ColorModeToggle from '../common/ColorModeToggle';
 
@@ -34,14 +40,14 @@ const EVENTS_PATH = '/events';
 const SHELF_PATH = '/shelf';
 const MAP_PATH = '/map';
 
-// The current page wears the chartreuse "highlighter" pill.
+// The current page gets a cloth ribbon bookmark hanging from the header's top edge.
 const navLinkSx = (active) => ({
-  color: active ? tokens.onHighlight : tokens.textSecondary,
-  backgroundColor: active ? tokens.highlight : 'transparent',
+  position: 'relative',
+  color: active ? tokens.text : tokens.textSecondary,
   fontWeight: active ? 600 : 500,
   px: 1.75,
   minHeight: 40,
-  '&:hover': { color: active ? tokens.onHighlight : tokens.text, backgroundColor: active ? tokens.highlight : tokens.surfaceSubtle },
+  '&:hover': { color: tokens.text, backgroundColor: tokens.surfaceSubtle },
 });
 
 // Phones get a shorter header call-to-action so the menu button never gets pushed off-screen.
@@ -115,15 +121,22 @@ export default function TopBar({ onOpenAuth }) {
   const links = guestChrome ? [] : isLoggedIn
     ? [
         { label: 'Home', to: '/' },
-        { label: 'My library', to: LIBRARY_PATH },
-        ...(eventAlbums ? [{ label: 'Event albums', to: EVENTS_PATH }] : []),
-        ...(books ? [{ label: 'Photo books', to: SHELF_PATH }, { label: 'Book map', to: MAP_PATH }] : []),
-        { label: 'About', to: '/about' },
+        { label: 'My library', short: 'Library', to: LIBRARY_PATH, icon: PhotoLibraryOutlinedIcon, tab: true },
+        ...(eventAlbums ? [{ label: 'Event albums', short: 'Events', to: EVENTS_PATH, icon: CelebrationOutlinedIcon, tab: true }] : []),
+        // The stacks: books and where they were made.
+        ...(books ? [
+          { label: 'Photo books', short: 'Books', to: SHELF_PATH, icon: MenuBookOutlinedIcon, tab: true, stacks: true },
+          { label: 'Book map', short: 'Map', to: MAP_PATH, icon: MapOutlinedIcon, tab: true },
+        ] : []),
+        { label: 'About', to: '/about', stacks: true },
       ]
     : [
         { label: 'How it works', to: { pathname: '/', hash: '#how-it-works' } },
         { label: 'About', to: '/about' },
       ];
+  // Signed-in phones get a bottom tab bar instead of hunting through the menu (not in the editor or on a cast screen).
+  const tabs = links.filter((link) => link.tab);
+  const showTabs = isLoggedIn && tabs.length > 0 && location.pathname !== '/edit' && location.pathname !== '/screen';
   const isActive = (to) => typeof to === 'string' && (location.pathname === to || (to === EVENTS_PATH && onEvents) || (to === SHELF_PATH && onShelf) || (to === MAP_PATH && onMap));
 
   return (
@@ -172,7 +185,8 @@ export default function TopBar({ onOpenAuth }) {
 
           {/* Desktop page navigation */}
           <Box component="nav" aria-label="Main" sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5, ml: 2 }}>
-            {links.map((link) => (
+            {links.map((link) => [
+              link.stacks && <Box key={`${link.label}-rule`} component="span" aria-hidden="true" className="nav-rule" />,
               <Button
                 key={link.label}
                 component={RouterLink}
@@ -180,9 +194,10 @@ export default function TopBar({ onOpenAuth }) {
                 aria-current={isActive(link.to) ? 'page' : undefined}
                 sx={navLinkSx(isActive(link.to))}
               >
+                {isActive(link.to) && <span className="nav-ribbon" aria-hidden="true" />}
                 {link.label}
-              </Button>
-            ))}
+              </Button>,
+            ])}
           </Box>
 
           <Box sx={{ flexGrow: 1 }} />
@@ -215,7 +230,7 @@ export default function TopBar({ onOpenAuth }) {
             {guestChrome ? null : isLoggedIn ? (
               <>
                 {!onLibrary && !onEvents && !onShelf && (
-                  <Button variant="contained" component={RouterLink} to={LIBRARY_PATH} sx={ctaSx}>
+                  <Button variant="contained" component={RouterLink} to={LIBRARY_PATH} sx={{ ...ctaSx, display: showTabs ? { xs: 'none', md: 'inline-flex' } : undefined }}>
                     <Box component="span" sx={wideLabel}>Open library</Box>
                     <Box component="span" sx={narrowLabel}>Library</Box>
                   </Button>
@@ -256,7 +271,7 @@ export default function TopBar({ onOpenAuth }) {
                 aria-controls={drawerOpen ? 'site-menu' : undefined}
                 aria-expanded={drawerOpen}
                 onClick={() => setDrawerOpen(true)}
-                sx={{ display: { md: 'none' }, color: tokens.text, width: 44, height: 44 }}
+                sx={{ display: showTabs ? 'none' : { md: 'none' }, color: tokens.text, width: 44, height: 44 }}
               >
                 <MenuIcon />
               </IconButton>
@@ -289,20 +304,22 @@ export default function TopBar({ onOpenAuth }) {
       {/* Phone/tablet menu */}
       <Drawer
         id="site-menu"
-        anchor="right"
+        anchor={showTabs ? 'bottom' : 'right'}
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
-        slotProps={{ paper: { sx: { width: 'min(320px, 86vw)', backgroundColor: tokens.page } } }}
+        slotProps={{ paper: { sx: showTabs
+          ? { backgroundColor: tokens.page, borderRadius: '20px 20px 0 0', pb: 'env(safe-area-inset-bottom)', maxHeight: '85vh' }
+          : { width: 'min(320px, 86vw)', backgroundColor: tokens.page } } }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', px: 2, height: HEADER_HEIGHT.xs }}>
-          <Typography sx={{ fontWeight: 600 }}>Menu</Typography>
+          <Typography sx={{ fontWeight: 600 }}>{showTabs ? 'Account' : 'Menu'}</Typography>
           <IconButton aria-label="Close menu" onClick={() => setDrawerOpen(false)} sx={{ width: 44, height: 44 }}>
             <CloseIcon />
           </IconButton>
         </Box>
         <Divider />
         <List component="nav" aria-label="Main">
-          {links.map((link) => (
+          {links.filter((link) => !(showTabs && link.tab)).map((link) => (
             <ListItemButton
               key={link.label}
               component={RouterLink}
@@ -349,6 +366,28 @@ export default function TopBar({ onOpenAuth }) {
           )}
         </Box>
       </Drawer>
+
+      {showTabs && (
+        <nav className="tab-bar" aria-label="Sections">
+          {tabs.map(({ label, short, to, icon: Icon }) => (
+            <RouterLink key={to} to={to} className={`tab-bar__tab${isActive(to) ? ' is-active' : ''}`} aria-current={isActive(to) ? 'page' : undefined} aria-label={label}>
+              <Icon aria-hidden="true" />
+              <span>{short}</span>
+            </RouterLink>
+          ))}
+          <button
+            type="button"
+            className="tab-bar__tab"
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Account and settings"
+            aria-controls={drawerOpen ? 'site-menu' : undefined}
+            aria-expanded={drawerOpen}
+          >
+            <PersonOutlineIcon aria-hidden="true" />
+            <span>Account</span>
+          </button>
+        </nav>
+      )}
     </>
   );
 }

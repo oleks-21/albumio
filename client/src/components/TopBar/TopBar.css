@@ -1,0 +1,97 @@
+/* Desktop nav: thin rule between the reading room and the stacks */
+.nav-rule {
+  align-self: center;
+  width: 1px;
+  height: 18px;
+  margin: 0 6px;
+  background: var(--color-border);
+}
+
+/* Cloth ribbon hanging from the header capsule's top edge over the active link */
+.nav-ribbon {
+  position: absolute;
+  top: -9px;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 20px;
+  background: var(--color-accent);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+  transform-origin: top;
+  animation: ribbon-drop var(--dur-slow) var(--ease-paper);
+}
+
+/* Phone tab bar: the tabs of a card-catalog drawer */
+.tab-bar { display: none; }
+
+@media (max-width: 899.95px) {
+  :root:has(.tab-bar) { --bottom-nav-height: calc(64px + env(safe-area-inset-bottom)); }
+  .App-main { padding-bottom: var(--bottom-nav-height); }
+
+  .tab-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1100;
+    display: flex;
+    align-items: flex-end;
+    gap: 4px;
+    height: var(--bottom-nav-height);
+    box-sizing: border-box;
+    padding: 0 8px env(safe-area-inset-bottom);
+    background: var(--color-header-bg);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -6px 20px rgba(var(--shadow-rgb), 0.06);
+  }
+
+  .tab-bar__tab {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: 12px 12px 0 0;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: 500 0.75rem/1.2 var(--font-sans);
+    text-decoration: none;
+    cursor: pointer;
+    transition: transform var(--dur-base) var(--ease-paper), background-color var(--dur-base) var(--ease-paper), color var(--dur-fast);
+  }
+
+  .tab-bar__tab span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The current tab is pulled up out of the drawer, like a card tab */
+  .tab-bar__tab.is-active {
+    color: var(--color-text);
+    font-weight: 600;
+    background: var(--color-surface);
+    border-color: var(--color-border);
+    transform: translateY(-6px);
+    box-shadow: 0 -4px 10px -6px rgba(var(--shadow-rgb), 0.25);
+  }
+
+  .tab-bar__tab.is-active::before {
+    content: '';
+    position: absolute;
+    top: -1px;
+    right: 10px;
+    width: 8px;
+    height: 14px;
+    background: var(--color-accent);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+    transform-origin: top;
+    animation: ribbon-drop var(--dur-slow) var(--ease-paper);
+  }
+}

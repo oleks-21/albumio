@@ -292,7 +292,7 @@
 /* Contextual selection bar */
 .selection-bar {
   position: sticky;
-  bottom: 16px;
+  bottom: calc(var(--bottom-nav-height) + 16px);
   z-index: 5;
   margin-top: 24px;
   display: flex;

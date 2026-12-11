@@ -546,7 +546,11 @@ describe('signed-in host', () => {
   test('the header links to photo books when the feature is on', async () => {
     mockApi({ 'GET /api/books': () => json({ books: [] }) });
     renderAt('/shelf');
-    expect(await screen.findByRole('link', { name: 'Photo books' })).toHaveAttribute('href', '/shelf');
+    const tabs = await screen.findByRole('navigation', { name: 'Sections' });
+    expect(within(tabs).getByRole('link', { name: 'Photo books' })).toHaveAttribute('href', '/shelf');
+    expect(within(tabs).getByRole('link', { name: 'Photo books' })).toHaveAttribute('aria-current', 'page');
+    // The header's main nav carries the same link.
+    expect(screen.getAllByRole('link', { name: 'Photo books' })).toHaveLength(2);
   });
 });
 
