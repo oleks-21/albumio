@@ -25,10 +25,30 @@
     box-sizing: border-box;
     overflow-y: auto;
     margin-left: 12px;
-    padding: 20px 12px 28px;
+    padding: 44px 12px 28px;
     border: 1px solid var(--color-border);
-    border-radius: 24px;
-    background: var(--color-sky-soft);
+    border-radius: 10px;
+    background: var(--color-surface) var(--paper-grain);
+    box-shadow: inset 0 0 0 4px var(--color-surface), inset 0 0 0 5px var(--color-border);
+  }
+
+  /* The drawer's brass label frame */
+  .library-sidebar::before {
+    content: 'Card catalog';
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 1px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 3px;
+    background: var(--color-page);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
   }
 }
 
@@ -76,12 +96,22 @@
 .photo-card__frame {
   position: relative;
   aspect-ratio: 4 / 3;
-  border-radius: var(--radius-card);
+  /* A print mounted on a cream mat */
+  border-radius: 6px;
   overflow: hidden;
-  background: var(--color-surface-subtle);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.08);
   outline: 2px solid transparent;
   outline-offset: 2px;
-  transition: outline-color 0.15s ease;
+  transition: outline-color var(--dur-fast) ease, transform var(--dur-base) var(--ease-paper), box-shadow var(--dur-base) var(--ease-paper);
+}
+
+@media (hover: hover) {
+  .photo-card:not(.is-selecting) .photo-card__frame:hover {
+    transform: translateY(-3px) rotate(-0.5deg);
+    box-shadow: 0 12px 22px -12px rgba(var(--shadow-rgb), 0.45);
+  }
 }
 
 .photo-card.is-selected .photo-card__frame {
@@ -92,10 +122,12 @@
   all: unset;
   box-sizing: border-box;
   position: absolute;
-  inset: 0;
+  inset: 6px;
   cursor: pointer;
   display: block;
-  border-radius: inherit;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--color-surface-subtle);
 }
 
 .photo-card__open:focus-visible {
@@ -138,7 +170,8 @@
 
 .photo-card__skeleton {
   position: absolute;
-  inset: 0;
+  inset: 6px;
+  border-radius: 3px;
   background: linear-gradient(100deg, var(--color-surface-subtle) 30%, var(--color-shimmer) 50%, var(--color-surface-subtle) 70%);
   background-size: 200% 100%;
   animation: photo-card-shimmer 1.4s linear infinite;
@@ -330,4 +363,71 @@
 
 .photo-card.is-dimmed .photo-card__open img.is-loaded {
   opacity: 0.55;
+}
+
+/* Catalog tabs: collections on phones and tablets (the sidebar takes over at md) */
+.catalog-tabs {
+  display: flex;
+  gap: 8px;
+  /* Bleeds to the screen edge: matches .library-main's side padding */
+  margin: -4px -16px 16px;
+  padding: 4px 16px 8px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+.catalog-tabs::-webkit-scrollbar { display: none; }
+
+@media (min-width: 600px) {
+  .catalog-tabs { margin: -4px -24px 16px; padding: 4px 24px 8px; }
+}
+
+@media (min-width: 900px) {
+  .catalog-tabs { display: none; }
+}
+
+.catalog-tab {
+  flex: 0 0 auto;
+  scroll-snap-align: start;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px 6px 2px 2px;
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: 500 0.9375rem/1.2 var(--font-sans);
+  cursor: pointer;
+  transition: transform var(--dur-base) var(--ease-paper), background-color var(--dur-fast), border-color var(--dur-fast);
+}
+
+.catalog-tab[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+  font-weight: 600;
+  box-shadow: inset 0 3px 0 var(--color-accent);
+  transform: translateY(-2px);
+}
+
+/* Phones: "Add photos" is a round brass button in the thumb zone; the label stays as its accessible name */
+@media (max-width: 599.95px) {
+  .library-add.MuiButton-root {
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--bottom-nav-height) + 16px);
+    z-index: 6;
+    width: 56px;
+    height: 56px;
+    min-width: 0;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 0;
+    box-shadow: 0 0 0 3px var(--color-page), 0 0 0 4px var(--color-accent), 0 10px 22px -6px rgba(var(--shadow-rgb), 0.5);
+  }
+  .library-add .MuiButton-startIcon { margin: 0; }
+  .library-add .MuiButton-startIcon > svg { font-size: 26px; }
+  /* Leave room so the selection bar clears the button */
+  .selection-bar { margin-right: 72px; }
 }

@@ -14,7 +14,7 @@ import CircularProgress from '@mui/material/CircularProgress';
 import SlideshowOutlinedIcon from '@mui/icons-material/SlideshowOutlined';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { tokens } from '../../theme';
-import { rowSx } from '../CollectionDisplay/CollectionDisplay';
+import { headingSx, rowSx } from '../CollectionDisplay/CollectionDisplay';
 
 /** "Saved slideshows" section of the library sidebar. */
 export default function SavedSlideshowList({ presets, loading, error, activeName, onApply, onRequestDelete, onRetry }) {
@@ -23,7 +23,7 @@ export default function SavedSlideshowList({ presets, loading, error, activeName
       <Typography
         id="saved-slideshows-heading"
         component="h2"
-        sx={{ px: 1.5, mb: 0.5, fontSize: '0.8125rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: tokens.textSecondary }}
+        sx={{ ...headingSx, px: 1.5, mb: 0.5 }}
       >
         Saved slideshows
       </Typography>
@@ -61,7 +61,7 @@ export default function SavedSlideshowList({ presets, loading, error, activeName
                     aria-label={`Delete saved slideshow ${name}`}
                     onClick={() => onRequestDelete(name)}
                     size="small"
-                    sx={{ width: 36, height: 36, color: tokens.textSecondary }}
+                    sx={{ width: 40, height: 40, color: tokens.textSecondary }}
                   >
                     <DeleteOutlineIcon fontSize="small" />
                   </IconButton>

@@ -5,7 +5,7 @@ import CheckIcon from '@mui/icons-material/Check';
 import PhotoLibraryOutlinedIcon from '@mui/icons-material/PhotoLibraryOutlined';
 import { tokens } from '../../theme';
 
-/** Shared look for sidebar rows (collections and saved slideshows). */
+/** Shared look for sidebar rows (collections and saved slideshows): the active one is the card pulled up in the catalog drawer, marked with an ink edge. */
 export const rowSx = (active) => ({
   flex: 1,
   minWidth: 0,
@@ -16,20 +16,22 @@ export const rowSx = (active) => ({
   px: 1.5,
   py: 0.75,
   border: 0,
-  borderRadius: 999,
-  backgroundColor: active ? tokens.highlight : 'transparent',
-  color: active ? tokens.onHighlight : tokens.text,
+  borderRadius: '6px',
+  backgroundColor: active ? tokens.selected : 'transparent',
+  boxShadow: active ? `inset 3px 0 0 ${tokens.accent}` : 'none',
+  color: tokens.text,
   font: 'inherit',
   fontSize: '0.9375rem',
   fontWeight: active ? 600 : 500,
   textAlign: 'left',
   cursor: 'pointer',
-  '&:hover': { backgroundColor: active ? tokens.highlight : tokens.surfaceSubtle },
+  transition: 'background-color var(--dur-fast), box-shadow var(--dur-base) var(--ease-paper)',
+  '&:hover': { backgroundColor: active ? tokens.selected : tokens.surfaceSubtle },
   '&:focus-visible': { outline: `2px solid ${tokens.accent}`, outlineOffset: 1 },
 });
 
-// Inherits the row color so it stays legible on the apricot active pill.
-const countSx = { color: 'inherit', opacity: 0.72, fontSize: '0.8125rem', fontVariantNumeric: 'tabular-nums' };
+// Catalog numbers in typewriter type.
+const countSx = { color: tokens.textSecondary, fontFamily: 'var(--font-mono)', fontSize: '0.8125rem' };
 
 const UNFILED = '';
 
@@ -60,7 +62,7 @@ export function tagCounts(images) {
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }));
 }
 
-const headingSx = { fontSize: '0.8125rem', fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: tokens.textSecondary };
+export const headingSx = { fontSize: '0.9375rem', fontWeight: 600, letterSpacing: '0.08em', fontVariant: 'small-caps', textTransform: 'lowercase', color: tokens.textSecondary };
 
 /** A list of checkbox rows with counts, shared by collections and tags. */
 function FilterList({ items, selected, onToggle, label = (name) => name }) {
@@ -88,9 +90,9 @@ function FilterList({ items, selected, onToggle, label = (name) => name }) {
                   display: 'grid',
                   placeItems: 'center',
                   borderRadius: '50%',
-                  border: `1.5px solid ${checked ? tokens.onHighlight : tokens.textSecondary}`,
-                  backgroundColor: checked ? tokens.onHighlight : 'transparent',
-                  color: tokens.highlight,
+                  border: `1.5px solid ${checked ? tokens.accent : tokens.textSecondary}`,
+                  backgroundColor: checked ? tokens.accent : 'transparent',
+                  color: tokens.onAccent,
                 }}
               >
                 {checked && <CheckIcon sx={{ fontSize: 14 }} />}

@@ -22,6 +22,7 @@ import SavedSlideshowList, { SaveSlideshowDialog } from '../Preset/Preset';
 import usePresets from '../Preset/usePresets';
 import ConfirmDialog from '../common/ConfirmDialog';
 import StampToast from '../common/StampToast';
+import Bookplate from '../common/Bookplate';
 import { tokens, palettes } from '../../theme';
 
 const compareNames = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
@@ -213,13 +214,14 @@ export default function Album() {
   const requestDelete = useCallback((name) => setDeleteTarget(name), []);
 
   /* ---------- Render ---------- */
+  const allActive = !activePreset && selectedCollections.length === 0 && selectedTags.length === 0;
   const sidebar = (
     <>
       <CollectionDisplay
         collections={collections}
         totalCount={images.length}
         selectedCollections={selectedCollections}
-        allActive={!activePreset && selectedCollections.length === 0 && selectedTags.length === 0}
+        allActive={allActive}
         onToggle={toggleCollection}
         onShowAll={showAll}
         onClear={clearFilters}
@@ -256,39 +258,36 @@ export default function Album() {
     );
   } else if (error && images.length === 0) {
     body = (
-      <div className="library-state">
+      <Bookplate action={<Button variant="contained" onClick={() => fetchImages()}>Retry</Button>}>
         <Alert severity="error" variant="outlined" sx={{ maxWidth: 480 }}>{error}</Alert>
-        <Button variant="contained" onClick={() => fetchImages()}>Retry</Button>
-      </div>
+      </Bookplate>
     );
   } else if (images.length === 0) {
     body = (
-      <div className="library-state">
-        <Typography variant="h2" component="h2" sx={{ fontSize: '1.75rem' }}>Your library is empty</Typography>
-        <Typography color="text.secondary" sx={{ maxWidth: 420 }}>
-          Add a few photos and give them a collection name to get started.
-        </Typography>
-        <Button variant="contained" size="large" startIcon={<AddPhotoAlternateOutlinedIcon />} onClick={() => setUploadOpen(true)}>
-          Add photos
-        </Button>
-      </div>
+      <Bookplate
+        title="Your library is empty"
+        action={(
+          <Button variant="contained" size="large" startIcon={<AddPhotoAlternateOutlinedIcon />} onClick={() => setUploadOpen(true)}>
+            Add photos
+          </Button>
+        )}
+      >
+        Add a few photos and give them a collection name to get started.
+      </Bookplate>
     );
   } else if (visible.length === 0) {
     body = (
-      <div className="library-state">
-        <Typography variant="h2" component="h2" sx={{ fontSize: '1.5rem' }}>
-          {activePreset && !search.trim()
-            ? 'None of these photos are in your library anymore'
-            : 'No photos match'}
-        </Typography>
-        <Typography color="text.secondary">
-          {search.trim() ? `Nothing in ${scopeLabel}.` : 'Try a different collection or saved slideshow.'}
-        </Typography>
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
-          {search.trim() && <Button variant="outlined" onClick={() => setSearch('')}>Clear search</Button>}
-          <Button variant="contained" onClick={showAll}>Show all photos</Button>
-        </Box>
-      </div>
+      <Bookplate
+        title={activePreset && !search.trim() ? 'None of these photos are in your library anymore' : 'No photos match'}
+        action={(
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', justifyContent: 'center' }}>
+            {search.trim() && <Button variant="outlined" onClick={() => setSearch('')}>Clear search</Button>}
+            <Button variant="contained" onClick={showAll}>Show all photos</Button>
+          </Box>
+        )}
+      >
+        {search.trim() ? `Nothing in ${scopeLabel}.` : 'Try a different collection or saved slideshow.'}
+      </Bookplate>
     );
   } else {
     body = (
@@ -344,6 +343,26 @@ export default function Album() {
           disabled={firstLoad}
         />
 
+        {/* Phones and tablets: collections as catalog tabs; tags and saved slideshows live in the Filters sheet. */}
+        {collections.length > 0 && (
+          <div className="catalog-tabs" role="group" aria-label="Collections">
+            <button type="button" className="catalog-tab" aria-pressed={allActive} onClick={showAll}>
+              All <span className="catalog-meta">{images.length}</span>
+            </button>
+            {collections.map(({ name, count }) => (
+              <button
+                key={name || '__unfiled'}
+                type="button"
+                className="catalog-tab"
+                aria-pressed={selectedCollections.includes(name)}
+                onClick={() => toggleCollection(name)}
+              >
+                {collectionLabel(name)} <span className="catalog-meta">{count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {error && images.length > 0 && (
           <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={() => fetchImages()}>Retry</Button>}>
             {error}
@@ -374,14 +393,16 @@ export default function Album() {
         )}
       </div>
 
-      {/* Collections drawer below md (900px) */}
+      {/* Card catalog sheet below md (900px): slides up like a drawer pulled from the cabinet */}
       <Drawer
+        anchor="bottom"
         open={collectionsOpen}
         onClose={() => setCollectionsOpen(false)}
-        slotProps={{ paper: { sx: { width: 'min(320px, 88vw)', backgroundColor: tokens.page, p: 2 } } }}
+        transitionDuration={{ enter: 350, exit: 200 }}
+        slotProps={{ paper: { sx: { maxHeight: '85vh', borderRadius: '20px 20px 0 0', backgroundColor: tokens.page, backgroundImage: 'var(--paper-grain)', p: 2, pb: 'max(16px, env(safe-area-inset-bottom))' } } }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
-          <Typography variant="h5" component="h2">Browse</Typography>
+          <Typography variant="h5" component="h2">Card catalog</Typography>
           <IconButton aria-label="Close collections" onClick={() => setCollectionsOpen(false)} sx={{ width: 44, height: 44 }}>
             <CloseIcon />
           </IconButton>

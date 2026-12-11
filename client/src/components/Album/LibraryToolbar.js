@@ -70,9 +70,9 @@ export default function LibraryToolbar({
       {/* Heading row */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, mb: 1.5 }}>
         <Box sx={{ flex: '1 1 220px', minWidth: 0 }}>
-          <Typography variant="h1" sx={{ fontFamily: 'inherit', fontWeight: 600, fontSize: { xs: '1.5rem', md: '1.75rem' }, lineHeight: 1.2, letterSpacing: '-0.01em' }} noWrap>
-            {title}
-          </Typography>
+          <div className="page-header__plate">
+            <Typography variant="h1" className="page-header__title" noWrap>{title}</Typography>
+          </div>
         </Box>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Tooltip title={visibleCount === 0 ? 'No photos to play' : `Play ${scopeLabel}`}>
@@ -89,7 +89,8 @@ export default function LibraryToolbar({
               </Button>
             </span>
           </Tooltip>
-          <Button variant="contained" startIcon={<AddPhotoAlternateOutlinedIcon />} onClick={onAdd}>
+          {/* On phones this becomes the round brass button in the thumb zone (Album.css). */}
+          <Button variant="contained" startIcon={<AddPhotoAlternateOutlinedIcon />} onClick={onAdd} className="library-add">
             Add photos
           </Button>
         </Box>
