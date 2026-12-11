@@ -36,7 +36,7 @@ export default function ConfirmDialog({ open, title, children, confirmLabel, onC
   };
 
   return (
-    <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth aria-labelledby="confirm-title">
+    <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth aria-labelledby="confirm-title" slotProps={{ paper: { className: 'dialog-compact' } }}>
       <DialogTitle id="confirm-title">{title}</DialogTitle>
       <DialogContent>
         <DialogContentText component="div">{children}</DialogContentText>

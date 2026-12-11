@@ -145,9 +145,9 @@ const componentsFor = (ring) => ({
       paper: {
         borderRadius: radius.dialog,
         '&.MuiDialog-paperFullScreen': { borderRadius: 0 },
-        // Phones: every dialog except small confirms (maxWidth="xs") fills the screen.
+        // Phones: every dialog fills the screen, except short confirms that opt out with the `dialog-compact` paper class.
         [PHONE]: {
-          '&:not(.MuiDialog-paperWidthXs)': { margin: 0, width: '100%', maxWidth: '100%', height: '100%', maxHeight: 'none', borderRadius: 0 },
+          '&:not(.dialog-compact)': { margin: 0, width: '100%', maxWidth: '100%', height: '100%', maxHeight: 'none', borderRadius: 0 },
         },
       },
     },
@@ -228,6 +228,29 @@ const theme = createTheme({
     },
     MuiAppBar: {
       styleOverrides: { root: { backgroundImage: 'none' } },
+    },
+    // Dialogs are cards pulled from the catalog: grainy card stock with a punched hole (not the dark viewer).
+    MuiDialog: {
+      styleOverrides: {
+        paper: {
+          ...appComponents.MuiDialog.styleOverrides.paper,
+          backgroundImage: 'var(--paper-grain)',
+          border: `1px solid ${tokens.border}`,
+          '&::before': {
+            content: '""',
+            position: 'absolute',
+            top: 9,
+            left: '50%',
+            width: 10,
+            height: 10,
+            marginLeft: -5,
+            borderRadius: '50%',
+            background: tokens.page,
+            boxShadow: 'inset 0 1px 2px rgba(var(--shadow-rgb), 0.3)',
+            pointerEvents: 'none',
+          },
+        },
+      },
     },
   },
 });
